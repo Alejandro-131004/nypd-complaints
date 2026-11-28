@@ -14,9 +14,8 @@ dv_blue <- "#2E75B6"
 
 nypd <- readRDS("data/nypd_clean.rds")
 
-police_fig_dir <- "fig/02_exploration/02_ale/02_police_victims"
-dir.create(police_fig_dir, showWarnings = FALSE, recursive = TRUE)
-
+interactive_fig_dir <- "fig/03_interactive/police_victims"
+dir.create(interactive_fig_dir, showWarnings = FALSE, recursive = TRUE)
 
 # Same settings as Check 12
 min_assaults <- 50
@@ -26,7 +25,6 @@ ratio_limit <- 1.5
 nypd_police <- nypd |>
   filter(report_year %in% 2020:2025, juris_desc %in% "N.Y. POLICE DEPT", !is.na(addr_pct_cd)) |>
   mutate(is_assault = pd_desc %in% "ASSAULT POLICE/PEACE OFFICER")
-
 
 # A ratio above 1 means the area has more assaults than its total complaints would suggest
 add_shares <- function(data) {
@@ -88,7 +86,7 @@ ratio_year_plt <- ggplot(ratio_year_data,
   labs(
     title = "Ratio of Assaults on Officers to All Complaints per Year, NYPD Jurisdiction Only",
     x = "Report Year",
-    y = "Precint",
+    y = "Precinct",
     fill = "Ratio"
   ) +
   theme_minimal()
@@ -100,16 +98,7 @@ ratio_year_interactive
 
 # Save as an HTML file that opens in any browser
 htmlwidgets::saveWidget(ratio_year_interactive,
-                        file.path(police_fig_dir, "assaults_ratio_by_year_nypd_interactive.html"))
-
-
+                        file.path(interactive_fig_dir, "assaults_ratio_by_year_nypd_interactive.html"))
 
 # The HTML already contains everything, so the support folder is not needed
-unlink(file.path(police_fig_dir, "assaults_ratio_by_year_nypd_interactive_files"), recursive = TRUE)
-
-
-
-
-
-
-
+unlink(file.path(interactive_fig_dir, "assaults_ratio_by_year_nypd_interactive_files"), recursive = TRUE)
