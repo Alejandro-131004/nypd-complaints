@@ -106,7 +106,7 @@ ph_share <- nypd |>
   mutate(share = n / sum(n)) |>
   ungroup()
 
-View(ph_share)
+print(ph_share)
 
 ph_share_plt <- ggplot(ph_share, aes(x = report_year, y = share,
                                      colour = vic_sex, group = vic_sex)) +
@@ -241,7 +241,7 @@ ph_age <- nypd |>
 # Ages in increasing order (otherwise "<18" is sorted last)
 ph_age$vic_age_group <- factor(ph_age$vic_age_group, levels = valid_ages)
 
-View(ph_age)
+print(ph_age)
 
 # Bars add up to 100%; darker blue = older age group
 ph_age_plt <- ggplot(ph_age, aes(x = vic_age_group, y = share)) +

@@ -78,12 +78,12 @@ dir.create("fig/02_exploration/02_rafa/hypothesis_revisited", showWarnings = FAL
 # ratio = share of under-18 victims at 7h and 15h on regular weekdays with classes /
 #         same share on weekdays without classes (Holiday/Recess + Summer Break)
 # If school made no difference, the ratio would be about 1.
-# H3 is refuted if the ratio is not above 1.5 in at least 5 of the 6 school years.
+# H3 is refuted if the ratio is not above 1.75 in at least 5 of the 6 school years.
 # Thresholds taken unchanged from the professor's H2 example, applied after
 # the first run (stated in the article), so they weren't tuned to these results.
 
 peak_hours      <- c(7, 15)
-criterion_ratio <- 1.5
+criterion_ratio <- 1.75
 criterion_years <- 5
 
 # --------------------------------------------------------------- #

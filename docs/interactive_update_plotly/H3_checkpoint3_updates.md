@@ -1,6 +1,6 @@
 # Checkpoint 3
 
-The code used to create [assaults_ratio_by_year_nypd_interactive](../../fig/03_interactive/underage_public_transport/interactive_daily_tr_minor_crime_seasons.html) can be found inside [03_Hypothesis_3_interactive](../../R/03_Hypothesis_3_interactive.R).
+The code used to create [interactive_daily_tr_minor_crime_seasons](../../fig/03_interactive/underage_public_transport/interactive_daily_tr_minor_crime_seasons.html) can be found inside [03_Hypothesis_3_interactive](../../R/03_Hypothesis_3_interactive.R).
 
 I chose the 4 panel plot from the updates given the previous feedback, [class_vs_no_classes_percentage_public_transport](../../fig/02_exploration/02_rafa/hypothesis_revisited/class_vs_no_classes_percentage_public_transport.png), as I thought it was the plot that can benefit the most from:
 
