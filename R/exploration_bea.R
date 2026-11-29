@@ -190,18 +190,16 @@ inside_plt <- ggplot(inside, aes(x = factor(report_year), y = n, fill = detail))
 
 ggsave(file.path(fig_dir, "h4_explore_3_theft_class.png"), plot = inside_plt, width = 10, height = 5.5, dpi = 300, bg = "white")
 
-# What we saw: the class is almost only fare evasion, recorded by the Transit Police. Fare evasion has no
-# victim who calls the police: the complaint exists because an officer stopped someone. So the rise in the
-# subway may measure how much the police enforce fares, not how much crime there is.
-
+# What we saw: the class is almost only fare evasion, recorded by the Transit Police. 
+# Fare evasion has no victim who calls the police: the complaint exists because an officer stopped someone. 
+# So the rise in the subway may reflect more fare evasion or more police checks.
+# The data cannot tell the two apart.
 
 # =================================================================================================================
-# Hypothesis nº4 (tested in R/Hypothesis_subway.R)
+# Hypothesis nº4 (tested in R/Hypothesis_4.R)
+# More than half of the rise of complaints in the NYC subway since 2020 comes from two offence classes:
+# theft of services (fare evasion) and N.Y.C. Transit Auth. R&R (transit rules), and not from felonies.
+# A ranking of stations by total complaints therefore leaves out stations where felonies are high.
 #
-# The rise of complaints in the NYC subway since 2020 comes mostly from fare and transit-rule enforcement,
-# not from serious crime. A ranking of stations by total complaints therefore points to some stations
-# because of enforcement, and hides others where serious crime is high.
-#
-# Decision it supports: where and when to place transit patrols against violent crime, separately from
-# fare enforcement.
+# Decision it supports: where and when to place patrols against violent crime, using felonies and not total complaints.
 # =================================================================================================================
