@@ -6,3 +6,5 @@
 .RDataTmp
 data
 .RDataTmp1
+.DS_Store
+.RDataTmp*
