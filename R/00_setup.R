@@ -43,7 +43,7 @@ EXPECTED_ROWS <- 3386974      # rows in data/nypd_2020_2026.rds
 # Captions
 CAP_NYPD <- "Data: NYPD Complaint Data, NYC Open Data (complaints reported from January 2020 to June 2026)"
 CAP_CAL <- "School calendar: NYC Public Schools, 2019-20 to 2025-26 (schools.nyc.gov/calendar)"
-CAP_MTA <- "Ridership: MTA Subway Hourly Ridership, 2024-2025 (data.ny.gov)"
+CAP_MTA <- "Ridership: MTA Subway Hourly Ridership, 2020-2025 (data.ny.gov)"
 
 # File paths
 PATH_RAW  <- "data/nypd_2020_2026.rds"
