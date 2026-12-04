@@ -116,7 +116,7 @@ check_palette <- function(cols) {
 #===============================================================================
 # Size presets, in inches. base_size goes into theme_group().
 SIZES <- list(
-  col   = list(width = 3.5, height = 2.6, base = 10),   # IEEE one column
+  col   = list(width = 3.5, height = 3.2, base = 10),   # IEEE one column
   wide  = list(width = 7.16, height = 3.2, base = 10),   # IEEE figure* (both columns)
   dash  = list(width = NA, height = NA, base = 14)    # Shiny renderPlot (res = 96), no file
 )
@@ -145,9 +145,9 @@ theme_group <- function(base_size = 10) {
     )
 }
 
-# Hour axis: 0h, 3h, ..., 21h
-scale_x_hour <- function(...) {
-  scale_x_continuous(breaks = seq(0, 21, 3), labels = function(x) paste0(x, "h"),
+# Hour axis: 0h, 3h, ..., 21h (by = 6 gives 0h, 6h, 12h, 18h)
+scale_x_hour <- function(by = 3, ...) {
+  scale_x_continuous(breaks = seq(0, 23, by), labels = function(x) paste0(x, "h"),
                      limits = c(-0.5, 23.5), expand = c(0, 0), ...)
 }
 
@@ -174,6 +174,10 @@ hover_text <- function(label, n, pct = NULL) {
   if (!is.null(pct)) out <- paste0(out, "<br>", scales::percent(pct, accuracy = 0.1))
   out
 }
+
+
+# Breaks a long text into lines of at most `width` characters (for titles, subtitles and captions)
+wrap_text <- function(x, width) paste(strwrap(x, width = width), collapse = "\n")
 
 FIG <- list(
   P1  = "fig/04_transit/tr_hourly_share",
@@ -215,17 +219,56 @@ save_fig <- function(p, name, size = "col", dir = "fig/04_transit") {
   invisible(c(pdf_file, png_file))
 }
 
+# Font for the browser
+FONT_WEB <- "Arial, Helvetica, sans-serif"
+
+# Replaces the font family "sans" everywhere inside a plotly object
+replace_family <- function(x, from = "sans", to = FONT_WEB) {
+  if (is.list(x)) {
+    if (!is.null(x[["family"]]) && identical(x[["family"]], from)) x[["family"]] <- to
+    x[] <- lapply(x, replace_family, from = from, to = to)
+  }
+  x
+}
+
 # ggplot -> plotly, showing only the `text` aesthetic in the hover box.
 # Build the ggplot with theme_group(12) for the browser.
 to_plotly <- function(p) {
-  ggplotly(p, tooltip = "text") |> config(displaylogo = FALSE)
+  lab <- tryCatch(ggplot2::get_labs(p), error = function(e) p$labels)   # get_labs() in recent ggplot2
+  title <- gsub("\n", " ", if (is.null(lab$title)) "" else lab$title)
+  sub_lines <- if (is.null(lab$subtitle)) character(0) else strsplit(lab$subtitle, "\n")[[1]]
+  caption <- if (is.null(lab$caption))  "" else gsub("\n", "<br>", lab$caption)
+  
+  # Space at the top: title + one line per subtitle line + room for the facet titles
+  top <- 60 + 18 * length(sub_lines) + 40
+  w <- ggplotly(p, tooltip = "text")
+  w$x$layout <- replace_family(w$x$layout)
+  w$x$data <- replace_family(w$x$data)
+  w <- w |>
+    layout(font   = list(family = FONT_WEB),
+           title  = list(text = paste0("<b>", title, "</b>"), x = 0, xref = "paper", xanchor = "left",
+                         y = 1, yref = "container", yanchor = "top", pad = list(t = 15)),
+           legend = list(orientation = "v", x = 1.01, xanchor = "left", y = 1, yanchor = "top"),  # right side, clear of the text
+           margin = list(t = top, b = 110))
+  
+  if (length(sub_lines)) {
+    w <- w |> add_annotations(text = paste(sub_lines, collapse = "<br>"),
+                              x = 0, y = 1, xref = "paper", yref = "paper",
+                              xanchor = "left", yanchor = "bottom", yshift = 40, align = "left",
+                              showarrow = FALSE, font = list(size = 12, color = TEXT_2, family = FONT_WEB))
+  }
+  if (nzchar(caption)) {
+    w <- w |> add_annotations(text = caption, x = 0, y = 0, xref = "paper", yref = "paper",
+                              xanchor = "left", yanchor = "top", yshift = -70, align = "left",
+                              showarrow = FALSE, font = list(size = 11, color = TEXT_2, family = FONT_WEB))
+  }
+  w |> config(displaylogo = FALSE)
 }
 
 # Saves a plotly widget as one self-contained HTML file
 save_widget <- function(w, name, dir = "fig/04_transit") {
   fn <- split_fig_name(name, dir)
   dir.create(fn$dir, showWarnings = FALSE, recursive = TRUE)
-  # Absolute path: with a relative path, selfcontained = TRUE can fail in sub-folders
   out_file <- file.path(normalizePath(fn$dir), paste0(fn$name, "_interactive.html"))
   htmlwidgets::saveWidget(w, out_file, selfcontained = TRUE)
   unlink(sub("\\.html$", "_files", out_file), recursive = TRUE)
