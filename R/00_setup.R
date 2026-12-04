@@ -381,9 +381,9 @@ load_nypd_clean <- function() as.data.frame(readRDS(PATH_CLEAN))
 #===============================================================================
 # 6. MTA ridership-> written with AI help (the API query, the download in pages and the station matching)
 #===============================================================================
-MTA_IDS         <- c("2020-2024" = "wujg-7c2s", "2025" = "5wq4-mkjj")   # 2026 is never asked for
+MTA_IDS         <- c("2020-2024" = "wujg-7c2s", "2025" = "5wq4-mkjj")   
 PATH_MTA_CHUNKS <- "data/mta_chunks"
-MTA_YEARS       <- 2024:2025   # to discuss: years of ridership to download (P8 uses 2024-2025); 2020:2025 takes 3x longer
+MTA_YEARS       <- 2020:2025   
 MTA_CHUNK_DAYS  <- 7           # days per request
 
 # Which dataset holds each year
