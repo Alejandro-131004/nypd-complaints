@@ -1,4 +1,4 @@
-# Every script that starts with `source("R/00_setup.R")` runs this code
+# Every script that starts with `source("R/04_setup.R")` runs this code
 
 # It's centralized so each member of the group uses the same colors, sizes
 # and clean data for their plots, ensuring the sugiyama sequence stays consistent
