@@ -3,13 +3,49 @@
 # It's centralized so each member of the group uses the same colors, sizes
 # and clean data for their plots, ensuring the sugiyama sequence stays consistent
 
+# ------------------ Listing Functions --------------------- #
+
+# In order to keep color, letter size and image dimension consistent
+# throughout all scripts, we use these constants:
+
+# TODO: fill this at the end 
+
+
+# ----------- Loading Libraries & External Datasets ---------- # 
+
+
+# External datasets (school calendar, MTA) are loaded at the end of this file,
+# because they need the clean data and spike hours first
 library(dplyr)
 library(ggplot2)
 
-# Enable this to run our cleanup rationale
-# We disable it to avoid constantly redoing what is already saved
+
+
+# --------- Directories Setup ---------- #
+
+DATA_DIR   <- "data"
+RAW_FILE   <- file.path(DATA_DIR, "nypd_2020_2026.rds") # original from Moodle, never modified
+CLEAN_FILE <- file.path(DATA_DIR, "nypd_clean.rds") # written by our cleanup below
+MTA_FILE   <- file.path(DATA_DIR, "mta_hourly.rds") # MTA ridership aggregate (explained in 04_download_mta.R)
+CAL_FILE   <- "docs/nyc_school_calendar.csv" # school calendar, read only
+
+# Figures are organized as Sugiyama layers
+FIG_DIR <- "fig/04_transit"
+
+# under-18 spikes by hour, class days, every age group
+FIG_WHEN <- file.path(FIG_DIR, "when")
+
+# each level across hours, which offences cause spikes
+FIG_LEVELS <- file.path(FIG_DIR, "offence_level") 
+
+# concentration per borough, precinct and stations
+FIG_WHERE <- file.path(FIG_DIR, "where") 
+
 
 # --------- Dataset Cleanup ---------- #
+
+# Enable this to run our cleanup rationale
+# We disable it to avoid constantly redoing what is already saved
 
 REBUILD_CLEAN <- FALSE
 
@@ -73,35 +109,140 @@ cat("nypd:", format(nrow(nypd), big.mark = ","), "rows,", ncol(nypd), "columns. 
 # Here, we decided to choose colors that respect the classes' rulesets:
 # robust to color blindness, print in grayscale and color-cultural meanings
 
-# First, we define specific colors for specific concepts to avoid confusion:
-# Orange is spike hours (7h and 15h)
-# Navy is the comparison without the spikes (class-less calendar days)
-# Grey is the context, so everything that isn't transit, totals, etc
+# First, we define specific colors for specific concepts to avoid confusion
+# Then, boroughs, level and offences go on axes and heatmaps use grey
 
-
-# Boroughs, severity and offences go on axes and heatmaps use grey
-
-# We use this pallette because lightness is far apart and thus works
+# We use this pallette because its lightness is far apart and thus works
 # in greyscale print. We also avoid red and green for cultural meaning or color blindness.
 
-ORANGE      <- "#E8792F"   # the spike (lines, points, bars)
-ORANGE_TEXT <- "#A8501A"   # text in the spike colour (plain orange is too light for text)
-NAVY        <- "#1B2A4A"   # comparison without the spike
-CONTEXT     <- "#CCCCCC"   # context. Never grey60 next to orange: same grey in print
+ORANGE      <- "#E8792F"   # the hypothesis group
+ORANGE_TEXT <- "#A8501A"   
+NAVY        <- "#1B2A4A"   # the comparison
+DARK_BLUE   <- "#1F4E79"
+BLUE        <- "#2E75B6"
+LIGHT_BLUE  <- "#9DC3E6"
+CONTEXT     <- "#CCCCCC"   
 
-SEQ_LOW     <- "#F2F2F2"   # heatmaps: fewest
-SEQ_HIGH    <- "#262626"   # heatmaps: most
-SPIKE_BAND  <- "#EDEDED"   # band behind the spike hours on an hour axis
-REF_LINE    <- "#4D4D4D"   # reference lines and thresholds, always dashed
+SEQ_LOW     <- "#F2F2F2"   # fewest 
+SEQ_HIGH    <- "#262626"   # most
+SPIKE_BAND  <- "#EDEDED"   # band behind the spike hours
+REF_LINE    <- "#4D4D4D"   # reference lines and thresholds
 TEXT        <- "#1A1A1A"   # titles
 TEXT_2      <- "#595959"   # subtitles and captions
 
+# --------- Pallettes Setup ------------- #
 
-
-pal_spike   <- c("Spike hours" = ORANGE, "Other hours" = NAVY)
+pal_hours   <- c("Spike hours" = ORANGE, "Other hours" = NAVY)
 pal_classes <- c("Classes"     = ORANGE, "No classes"  = NAVY)
+pal_minor   <- c("Under 18"    = ORANGE, "18 and over" = NAVY)
 
-# Consistent heatmap gradient
+# Interactive 1
+pal_day <- c("Classes"        = ORANGE,
+             "Weekend"        = NAVY,
+             "Holiday/Recess" = BLUE,
+             "Summer Break"   = LIGHT_BLUE,
+             "COVID"          = CONTEXT)
 
+# Interactive 2
+pal_age <- c("<18"   = ORANGE,
+             "18-24" = NAVY,
+             "25-44" = DARK_BLUE,
+             "45-64" = BLUE,
+             "65+"   = LIGHT_BLUE)
+
+# Orders 
+LEVEL <- c("FELONY", "MISDEMEANOR", "VIOLATION")   # most serious first
+BOROUGHS <- c("BRONX", "BROOKLYN", "MANHATTAN", "QUEENS", "STATEN ISLAND")
+
+# Heatmap fill, same in every heatmap (grey to avoid confusion in values)
 scale_fill_count <- scale_fill_gradient(low = SEQ_LOW, high = SEQ_HIGH,
                                         na.value = "white", labels = scales::comma)
+
+
+
+# ------------- Sizes & Saving Conventions ---------------- #
+
+# We also wanted a consistent way of saving our images across 4 people,
+# so we asked claude to define these functions that do exactly that
+
+# Sizes in inches = the size the figure is printed at (never shrunk in LaTeX)
+COL_W  <- 3.5;   COL_H  <- 3.0    # one column
+WIDE_W <- 7.16;  WIDE_H <- 3.5    # both columns
+DPI    <- 300
+
+# Letter size: smallest text 9.6 pt on paper, close to the article's 10 pt body text.
+# Ticks, legend, captions 9.6 pt; axis titles 12 pt; title 14.4 pt.
+BASE_SIZE <- 12
+theme_set(theme_minimal(base_size = BASE_SIZE))   # every ggplot uses this from now on
+TEXT_SIZE <- 0.8 * BASE_SIZE / .pt                 # geom_text() / annotate(): same as tick labels
+
+# Citations, split so each line fits one column at 9.6 pt
+CAP_NYPD <- "Data: NYPD Complaint Data, NYC Open Data\n(complaints reported from January 2020\nto June 2026)"
+CAP_CAL  <- "School calendar: NYC Public Schools,\n2019-20 to 2025-26 (schools.nyc.gov/calendar)"
+CAP_MTA  <- "Ridership: MTA Subway Hourly Ridership\n(2020-2024; Beginning 2025), data.ny.gov"
+
+# Ready-made combinations
+CAP_NYPD_CAL <- paste(CAP_NYPD, CAP_CAL, sep = "\n")
+CAP_NYPD_MTA <- paste(CAP_NYPD, CAP_MTA, sep = "\n")
+
+# save_png(): saves a ggplot as a PNG for the article, always with its citation
+#   caption: CAP_NYPD (default), CAP_NYPD_CAL or CAP_NYPD_MTA
+save_png <- function(p, folder, name, wide = FALSE, caption = CAP_NYPD) {
+  dir.create(folder, recursive = TRUE, showWarnings = FALSE)
+  file <- file.path(folder, paste0(name, ".png"))
+
+  p <- p + labs(caption = caption)
+
+  if (wide) {
+    ggsave(file, p, width = WIDE_W, height = WIDE_H, dpi = DPI, bg = "white")
+  } else {
+    ggsave(file, p, width = COL_W, height = COL_H, dpi = DPI, bg = "white")
+  }
+  cat("Saved", file, "\n")
+}
+
+
+# save_html(): saves one self-contained HTML, always with its citation
+#   caption: CAP_NYPD (default), CAP_NYPD_CAL or CAP_NYPD_MTA
+save_html <- function(p, folder, name, caption = CAP_NYPD) {
+  dir.create(folder, recursive = TRUE, showWarnings = FALSE)
+  file <- file.path(folder, paste0(name, "_interactive.html"))
+
+  if (!inherits(p, "htmlwidget")) p <- plotly::ggplotly(p)
+
+  # ggplotly drops ggplot captions, so the citation is added as a note under the plot
+  p <- plotly::add_annotations(p, text = gsub("\n", "<br>", caption),
+                               x = 0, y = 0, xref = "paper", yref = "paper",
+                               xanchor = "left", yanchor = "top", yshift = -60,
+                               align = "left", showarrow = FALSE, inherit = FALSE,
+                               font = list(size = 11, color = TEXT_2))
+  p <- plotly::layout(p, margin = list(b = 150))
+
+  htmlwidgets::saveWidget(p, file, selfcontained = TRUE)
+
+  # saveWidget leaves a support folder behind; the HTML doesn't need it
+  unlink(file.path(folder, paste0(name, "_interactive_files")), recursive = TRUE)
+  cat("Saved", file, "\n")
+}
+
+
+# --------- Spike Hours ---------- #
+
+SPIKE_START <- c(6, 13)
+SPIKE_END   <- c(9, 17)
+SPIKE_HOURS <- c(SPIKE_START[1]:SPIKE_END[1], SPIKE_START[2]:SPIKE_END[2])
+
+
+# --------- External Datasets ---------- #
+
+# Setup done by claude
+
+# School calendar and MTA ridership have their own scripts (written with Claude).
+# They run here, at the end, because they use the clean data and spike hours above.
+source("R/04_calendar_setup.R")   # days, n_days, nypd_tr
+source("R/04_download_mta.R")     # downloads data/mta_hourly.rds only if it is missing
+
+# MTA: one row per station complex by year, weekday, hour, riders summed.
+# wday_num: 1 = Monday ... 7 = Sunday
+mta <- readRDS(MTA_FILE)
+mta <- as.data.frame(mta)
