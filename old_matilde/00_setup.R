@@ -1,16 +1,22 @@
 #=============================================================
 # 00_setup.R: shared setup for the plots
 #=============================================================
+
 # Every analysis script starts with:  source("R/00_setup.R")
-#
-# What this file does:
+
+# Contains:
 #   1. Constants
 #   2. Palette, theme, sizes and helpers for figures and plotly 
 #   3. Data: cleans the NYPD file, joins the school calendar, and caches the results in data
 #   4. MTA ridership: download, cache and join helpers
-#
+
 # It draws no figures and computes no findings.
-# Written with AI help (data manipulation, palette and theme)
+# Written with AI help (data manipulation, palette and theme), as a combination of all our
+# previously defined methods for cleanup
+
+
+# This helps ensure all members of the group are using the same settings and colors
+# to define the same concepts (also letter sizes, image dimensions, etc)
 #===============================================================================
 
 suppressPackageStartupMessages({
