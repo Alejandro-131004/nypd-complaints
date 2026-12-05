@@ -3,21 +3,87 @@
 # It's centralized so each member of the group uses the same colors, sizes
 # and clean data for their plots, ensuring the sugiyama sequence stays consistent
 
+
 # ------------------ Listing Functions --------------------- #
 
 # In order to keep color, letter size and image dimension consistent
-# throughout all scripts, we use these constants:
+# throughout all scripts, we use these constants
 
-# TODO: fill this at the end 
+# (claude summary for convenience)
+
+# Data (ready to use after sourcing this file)
+#   nypd        clean dataset, all 3 386 974 rows
+#   nypd_tr     public transport complaints 2020-2025, with school_day,
+#               school_year, hour_group and classes already added
+#   days        every day of 2020-2025 with its school_day and school_year
+#   n_days      number of days per school_day (to get per-day rates)
+#   mta         MTA riders per station complex, year, weekday and hour
+
+# Folders for our figures (one per Sugiyama layer)
+#   FIG_WHEN    under-18 spikes by hour, class days, every age group
+#   FIG_LEVELS  each level across hours, which offences cause spikes
+#   FIG_WHERE   concentration per borough, precinct and stations
+
+# Colors (each one always means the same thing)
+#   ORANGE      the hypothesis group (ORANGE_TEXT when it's text)
+#   NAVY        the comparison
+#   DARK_BLUE, BLUE, LIGHT_BLUE   more comparison groups, dark to light
+#   CONTEXT     context, in grey
+#   SEQ_LOW, SEQ_HIGH   heatmaps, fewest to most
+#   SPIKE_BAND  band behind the spike hours
+#   REF_LINE    reference lines and thresholds (dashed)
+#   TEXT, TEXT_2        titles / subtitles and captions
+
+# Palettes (label your groups with these exact words)
+#   pal_hours   Spike hours / Other hours
+#   pal_classes Classes / No classes
+#   pal_minor   Under 18 / 18 and over
+#   pal_day     the 5 kinds of day (interactive only)
+#   pal_age     the 5 age groups (interactive only)
+#   scale_fill_count    the fill for every heatmap
+
+# Orders
+#   LEVEL       FELONY, MISDEMEANOR, VIOLATION
+#   BOROUGHS    the 5 boroughs, alphabetical
+
+# Spike hours
+#   SPIKE_START, SPIKE_END   start and end of each interval (6-9h and 13-17h)
+#   SPIKE_HOURS              every hour inside them
+
+# Sizes
+#   COL_W, COL_H    one column
+#   WIDE_W, WIDE_H  both columns
+#   DPI, BASE_SIZE, TEXT_SIZE
+
+# Citations
+#   CAP_NYPD, CAP_CAL, CAP_MTA, CAP_NYPD_CAL, CAP_NYPD_MTA
+
+# Functions
+#   save_png(p, folder, name, wide = FALSE, caption = CAP_NYPD)
+#   save_html(p, folder, name, caption = CAP_NYPD)
+
+# For example:
+#   source("R/04_setup.R")
+#   p <- ggplot(nypd_tr, aes(x = hour, fill = hour_group)) +
+#     geom_bar() +
+#     scale_fill_manual(values = pal_hours)
+#   save_png(p, FIG_WHEN, "1_hourly_counts")
 
 
 # ----------- Loading Libraries & External Datasets ---------- # 
 
 
-# External datasets (school calendar, MTA) are loaded at the end of this file,
-# because they need the clean data and spike hours first
+# We only use the libraries from class:
+#  - dplyr and ggplot2 for the data and the plots
+#  - plotly and htmlwidgets for the interactive plots and saving them (save_html)
+
 library(dplyr)
 library(ggplot2)
+library(plotly)
+library(htmlwidgets)
+
+# The external datasets (school calendar and MTA ridership) are loaded
+# at the end of this file, because they need the clean data and spike hours first
 
 
 
