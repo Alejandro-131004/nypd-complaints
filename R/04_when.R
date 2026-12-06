@@ -1,5 +1,12 @@
 source("R/04_setup.R")
 
+
+# TODO
+
+# 1. perguntar se tamanhos estão ok assim
+# 2. perguntar se vale a pena incluir MTA aqui
+# 3. sugestões?
+
 # The goal here is to recreate the most important steps in my exploration, 
 # more specifically re-tracing the trajectory that led me to discover that
 # there is a higher incidence in both percentage and raw count of complaints
@@ -82,6 +89,8 @@ save_png(minor_pct_plt, FIG_WHEN, "1_1_underage_percentage")
 # I made COVID violet because even if colorblind people only see the blue in it,
 # lightness is still enough to discern from other blues
 
+
+# 2. Interactive class day vs no class day html
 # (COVID weekends and partial days are left out, as before)
 minor_days <- young_tr |>
   filter(school_day %in% names(pal_day)) |> group_by(school_day, hour) |>
@@ -90,8 +99,10 @@ minor_days <- young_tr |>
 # new pallette
 minor_days$school_day <- factor(minor_days$school_day, levels = names(pal_day))
 
-minor_days_plt <- ggplot(minor_days, aes(x = hour, y = percentage,
-                                         colour = school_day, n = n_minor)) +
+# percentage (hover %)
+minor_days$percent <- scales::percent(minor_days$percentage, accuracy = 0.1)
+minor_days_plt <- ggplot(minor_days, aes(x = hour, y = percentage, colour = school_day,
+                                         group = school_day, percent = percent, n = n_minor)) +
   # same shade as in 1 and 1.1
   annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
            ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
@@ -109,7 +120,8 @@ minor_days_plt <- ggplot(minor_days, aes(x = hour, y = percentage,
                       scales::comma(sum(minor_days$n_minor)), " underage victims)</sup>"),
        x = "Time of Day", y = "Percentage of Underage Victims", colour = "Kind of day")
 
-minor_days_int <- ggplotly(minor_days_plt)
+# hover shows the percent text instead of the raw y value
+minor_days_int <- ggplotly(minor_days_plt, tooltip = c("colour", "x", "percent", "n"))
 
 # Only Classes and Weekend on by default, the others are a click away on the legend.
 # Function had to be adapted by claude, colors were not matching the lines
@@ -124,3 +136,137 @@ for (i in seq_along(minor_days_int$x$data)) {
 minor_days_int
 
 save_html(minor_days_int, FIG_WHEN, "2_school_days", caption = CAP_NYPD_CAL)
+
+
+# 2.1. Now that we can clearly see anomalous hours are caused by that influx of people,
+# let's check if this trend persists across all ages
+ages_hours <- young_tr |> filter(school_day == "Classes") |> count(vic_age_group, hour) |>
+  group_by(vic_age_group) |> mutate(percentage = n / sum(n)) |> ungroup()
+
+# legend in the palette's order (<18 first) instead of the alphabet
+ages_hours$vic_age_group <- factor(ages_hours$vic_age_group, levels = names(pal_age))
+
+# percentage as % (hover)
+ages_hours$percent <- scales::percent(ages_hours$percentage, accuracy = 0.1)
+
+# group keeps one line per age group (text in aes would mess up the lines otherwise)
+ages_hours_plt <- ggplot(ages_hours, aes(x = hour, y = percentage, colour = vic_age_group,
+                                         group = vic_age_group, percent = percent, n = n)) +
+  geom_line() +
+  geom_point() +
+  scale_colour_manual(values = pal_age) +
+  scale_x_hours +
+  scale_y_continuous(labels = scales::percent, limits = c(0, NA)) +
+  # plotly drops subtitles, so the subtitle goes inside the title
+  labs(title = paste0("Victims on Public Transport by Age Group, Days with Classes",
+                      "<br><sup>(share of each group's victims per time of day, 2020-2025, n = ",
+                      scales::comma(sum(ages_hours$n)), " victims)</sup>"),
+       x = "Time of Day", y = "Percentage of the Group's Victims", colour = "Age group")
+
+# hover shows the percent text instead of the raw y value
+ages_hours_int <- ggplotly(ages_hours_plt, tooltip = c("colour", "x", "percent", "n"))
+
+ages_hours_int
+
+save_html(ages_hours_int, FIG_WHEN, "2_1_all_ages", caption = CAP_NYPD_CAL)
+
+
+# As can be seen, although percentual incidence is much more noticeable on underage
+# victims, all age groups overall follow the same issues.
+
+# 2.2. Same as 2, but each line is all age groups together:
+# first the share of each age group's victims at each hour (as in 2.1), per kind of day
+ages_days <- young_tr |>
+  filter(school_day %in% names(pal_day)) |> count(school_day, vic_age_group, hour) |>
+  group_by(school_day, vic_age_group) |> mutate(percentage = n / sum(n)) |> ungroup()
+
+# then the sum of the age groups (every age group counts the same)
+all_days <- ages_days |> group_by(school_day, hour) |>
+  summarise(percentage = sum(percentage), n = sum(n), .groups = "drop")
+
+# new pallette
+all_days$school_day <- factor(all_days$school_day, levels = names(pal_day))
+
+# percentage (hover %)
+all_days$percent <- scales::percent(all_days$percentage, accuracy = 0.1)
+
+all_days_plt <- ggplot(all_days, aes(x = hour, y = percentage, colour = school_day,
+                                     group = school_day, percent = percent, n = n)) +
+  annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
+           ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
+  geom_line() +
+  geom_point() +
+  scale_colour_manual(values = pal_day) +
+  scale_x_hours +
+  scale_y_continuous(labels = scales::percent, limits = c(0, NA)) +
+  labs(title = paste0("Victims on Public Transport, by Kind of Day",
+                      "<br><sup>(sum of the age groups, per time of day, 2020-2025, n = ",
+                      scales::comma(sum(all_days$n)), " victims)</sup>"),
+       x = "Time of Day", y = "Percentage of Victims (sum of age groups)", colour = "Kind of day")
+
+# hover shows the percent text instead of the raw y value
+all_days_int <- ggplotly(all_days_plt, tooltip = c("colour", "x", "percent", "n"))
+
+# Only Classes and Weekend on by default, the others are a click away on the legend
+for (i in seq_along(all_days_int$x$data)) {
+  if (isTRUE(all_days_int$x$data[[i]]$name %in% c("Holiday/Recess", "Summer Break", "COVID"))) {
+    all_days_int$x$data[[i]]$visible <- "legendonly"
+  }
+}
+
+all_days_int
+
+save_html(all_days_int, FIG_WHEN, "2_2_all_ages_school_days", caption = CAP_NYPD_CAL)
+
+
+# ---------------------- Specific Weekday Assessment ------------------ #
+
+# This helps increase specificity and assess whether there is a specific
+# day of the week with anomalous incidence
+
+# Just as a side note, every weekday has about the same number of days
+# in 2020-2025 (~313) so the totals can be fairly compared between days
+
+# 3. All victims by weekday and time of day (totals 2020-2025)
+week <- c("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+young_tr$weekday <- week[as.integer(format(young_tr$occurred_on, "%u"))]
+
+all_week <- young_tr |> count(weekday, hour)
+
+# week order
+all_week$weekday <- factor(all_week$weekday, levels = rev(week))
+
+all_week_plt <- ggplot(all_week, aes(x = hour, y = weekday, fill = n)) +
+  geom_tile(colour = "white") +
+  
+  # orange heatmap: custom (different from setup) due to specific issue
+  scale_fill_gradient(low = "white", high = ORANGE_TEXT, labels = scales::comma) +
+  
+  # copying the tick rationale from plot 1
+  peak_axis(minor_counts, "n")[[2]] +
+  labs(title = "Victims on Public Transport, by Weekday",
+       subtitle = paste0("(per time of day, totals 2020-2025, n = ",
+                         scales::comma(sum(all_week$n)), " victims)"),
+       x = "Time of Day", y = NULL, fill = "Victims") +
+  theme(panel.grid = element_blank())
+
+all_week_plt
+
+save_png(all_week_plt, FIG_WHEN, "3_victims_weekday", wide = FALSE)
+
+
+
+# ---------------- Result Assessment and Conclusion --------------- #
+
+# The question was "When are victims on public transport at an anomalous risk
+# (time of day, kind of day and weekday), and does it only affect underage victims?"
+
+
+# The answer is:
+
+# Percentages for non-class days now accompany the first peak closer, but the second
+# peak remains a dominant issue: therefore, schooldays on the 13-17h interval remain
+# anomalous times across all workdays (the "when" of the issue), identifiable on all 
+# citizen age groups but with increased incidence in underage victims.
+
+# note: actual peak for all ages slightly shifts from 7 to 8am, but irrelevant I think
