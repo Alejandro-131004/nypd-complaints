@@ -14,7 +14,7 @@
 # W4 subway stations: the 10 with the most spike-hour victims, by severity
 # W5 subway stations per rider (MTA), the only interactive one
 #===============================================================================
-# Station matching (W4, W5) written with AI help.
+# Station matching (W3, W4) written with AI help.
 source("R/04_setup.R")
 
 
@@ -43,13 +43,13 @@ spike_tr <- class_tr |> filter(hour_group == "Spike hours", !is.na(level))
 
 boro <- class_tr |> 
   filter(!is.na(borough)) |>
-  count(bourgh, hour_group) |>
-  group_by(hout_group) |>
+  count(borough, hour_group) |>
+  group_by(hour_group) |>
   mutate(share = n / sum(n)) |>
   ungroup()
 boro
 
-p_boro <-ggplot(boro, aes(x=share, y=bourghm, fill=hour_group)) + 
+p_boro <-ggplot(boro, aes(x=share, y=borough, fill=hour_group)) + 
   geom_col(position = position_dodge(width = 0.8), width = 0.7) + 
   scale_y_discrete(limits = rev) + 
   scale_fill_manual(values = pal_hours, breaks = names(pal_hours)) + #spike hours first
@@ -58,14 +58,41 @@ p_boro <-ggplot(boro, aes(x=share, y=bourghm, fill=hour_group)) +
        subtitle = paste0("Days with classes, 2020-2025\n",
                          "n= ", scales::comma(sum(boro$n)), " victims"),
        x = "Share of each group's victims", y = NULL, fill = NULL) + 
-  THEME(legend.position = "top", panel.grid.major.y= element_blank())
+  theme(legend.position = "top", panel.grid.major.y= element_blank())
 p_boro
 
 save_png(p_boro, FIG_WHERE, "1_boroughs", caption = CAP_NYPD_CAL)
 
 
+# ------------ W2. Precincts ------------
 
+pct <- spike_tr |>
+  filter(!is.na(addr_pct_cd)) |>
+  mutate(precinct = paste0("Precinct ", addr_pct_cd, ", ", borough)) |>
+  count(precinct, level) |>
+  group_by(precinct) |>
+  mutate(total = sum(n)) |>
+  ungroup()
 
+# The 10 precincts with the most spike-hour victims
+top_pct <- pct |> distinct(precinct, total) |> slice_max(total, n = 10, with_ties = FALSE)
+top_pct
+
+pct <- pct |> filter(precinct %in% top_pct$precinct)
+
+p_pct <- ggplot(pct, aes(x = n, y = reorder(precinct, total), fill = level)) +
+  geom_col(width = 0.75, position = position_stack(reverse = TRUE)) +
+  geom_text(data = top_pct, aes(x = total, y = reorder(precinct, total), label = total),
+            inherit.aes = FALSE, hjust = -0.2, size = TEXT_SIZE, colour = TEXT_2) +
+  scale_fill_manual(values = pal_level) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Precincts with the Most Spike-Hour Victims",
+       subtitle = "Public transport, days with classes, 2020-2025, the top 10",
+       x = "Spike-hour victims", y = NULL, fill = NULL) +
+  theme(legend.position = "top", panel.grid.major.y = element_blank())
+p_pct
+
+save_png(p_pct, FIG_WHERE, "3_precincts", wide = TRUE, caption = CAP_NYPD_CAL)
 
 
 
