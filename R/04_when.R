@@ -26,7 +26,7 @@ young_tr$minor <- young_tr$vic_age_group == "<18"
 
 
 
-# ------------ Identifying the Problem --------------------- #
+# ------------ Identifying the Problem --------------------- 
 
 # 1. the first step was identifying counts of underage victims in public transport
 # (total counts, across 2020-2025)
@@ -82,7 +82,7 @@ minor_pct_plt
 save_png(minor_pct_plt, FIG_WHEN, "1_1_underage_percentage")
 
 
-# ------------ Proof using Calendar ---------------- #
+# ------------ Proof using Calendar ---------------- 
 
 # I'm going to be discarding all plots that led to the interactive one for
 # simplicity. This section is essentially copying my previous html
@@ -182,9 +182,11 @@ ages_days <- young_tr |>
   filter(school_day %in% names(pal_day)) |> count(school_day, vic_age_group, hour) |>
   group_by(school_day, vic_age_group) |> mutate(percentage = n / sum(n)) |> ungroup()
 
-# then the sum of the age groups (every age group counts the same)
+# then the mean of the age groups, equal weights (every age group counts the same)
+# divided by the 5 groups, so an hour where a group has no victims counts as 0
+# (each line totals 100% over the day)
 all_days <- ages_days |> group_by(school_day, hour) |>
-  summarise(percentage = sum(percentage), n = sum(n), .groups = "drop")
+  summarise(percentage = sum(percentage) / length(valid_ages), n = sum(n), .groups = "drop")
 
 # new pallette
 all_days$school_day <- factor(all_days$school_day, levels = names(pal_day))
@@ -202,9 +204,9 @@ all_days_plt <- ggplot(all_days, aes(x = hour, y = percentage, colour = school_d
   scale_x_hours +
   scale_y_continuous(labels = scales::percent, limits = c(0, NA)) +
   labs(title = paste0("Victims on Public Transport, by Kind of Day",
-                      "<br><sup>(sum of the age groups, per time of day, 2020-2025, n = ",
+                      "<br><sup>(mean of the age groups, per time of day, 2020-2025, n = ",
                       scales::comma(sum(all_days$n)), " victims)</sup>"),
-       x = "Time of Day", y = "Percentage of Victims (sum of age groups)", colour = "Kind of day")
+       x = "Time of Day", y = "Percentage of Victims (mean of age groups)", colour = "Kind of day")
 
 # hover shows the percent text instead of the raw y value
 all_days_int <- ggplotly(all_days_plt, tooltip = c("colour", "x", "percent", "n"))
@@ -221,7 +223,57 @@ all_days_int
 save_html(all_days_int, FIG_WHEN, "2_2_all_ages_school_days", caption = CAP_NYPD_CAL)
 
 
-# ---------------------- Specific Weekday Assessment ------------------ #
+# 2.2.1. Same as 2.2, but weighted: each age group counts as much as its proportion
+# of all victims (say <18 is 10% of the victims, then its weight is 10%)
+# (each line still totals 100% over the day)
+
+# weight of each age group: its proportion of all victims, every kind of day together
+age_weights <- young_tr |> filter(school_day %in% names(pal_day)) |>
+  count(vic_age_group, name = "n_group") |> mutate(weight = n_group / sum(n_group))
+age_weights
+
+# weighted sum of the age groups' shares (same ages_days as in 2.2)
+weighted_days <- left_join(ages_days, age_weights, by = "vic_age_group") |>
+  group_by(school_day, hour) |>
+  summarise(percentage = sum(percentage * weight), n = sum(n), .groups = "drop")
+
+# new pallette
+weighted_days$school_day <- factor(weighted_days$school_day, levels = names(pal_day))
+
+# percentage (hover %)
+weighted_days$percent <- scales::percent(weighted_days$percentage, accuracy = 0.1)
+
+weighted_days_plt <- ggplot(weighted_days, aes(x = hour, y = percentage, colour = school_day,
+                                               group = school_day, percent = percent, n = n)) +
+  annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
+           ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
+  geom_line() +
+  geom_point() +
+  scale_colour_manual(values = pal_day) +
+  scale_x_hours +
+  scale_y_continuous(labels = scales::percent, limits = c(0, NA)) +
+  labs(title = paste0("Victims on Public Transport, by Kind of Day",
+                      "<br><sup>(age groups weighted by their share of victims, per time of day, 2020-2025, n = ",
+                      scales::comma(sum(weighted_days$n)), " victims)</sup>"),
+       x = "Time of Day", y = "Percentage of Victims (weighted age groups)", colour = "Kind of day")
+
+# hover shows the percent text instead of the raw y value
+weighted_days_int <- ggplotly(weighted_days_plt, tooltip = c("colour", "x", "percent", "n"))
+
+# Only Classes and Weekend on by default, the others are a click away on the legend
+for (i in seq_along(weighted_days_int$x$data)) {
+  if (isTRUE(weighted_days_int$x$data[[i]]$name %in% c("Holiday/Recess", "Summer Break", "COVID"))) {
+    weighted_days_int$x$data[[i]]$visible <- "legendonly"
+  }
+}
+
+weighted_days_int
+
+save_html(weighted_days_int, FIG_WHEN, "2_2_1_all_ages_weighted", caption = CAP_NYPD_CAL)
+
+
+# ---------------------- Specific Weekday Assessment ------------------ 
+
 
 # This helps increase specificity and assess whether there is a specific
 # day of the week with anomalous incidence
@@ -258,7 +310,7 @@ save_png(all_week_plt, FIG_WHEN, "3_victims_weekday", wide = FALSE)
 
 
 
-# ---------------- Result Assessment and Conclusion --------------- #
+# ---------------- Result Assessment and Conclusion --------------- 
 
 # The question was "When are victims on public transport at an anomalous risk
 # (time of day, kind of day and weekday), and does it only affect underage victims?"
