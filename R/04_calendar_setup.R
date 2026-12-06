@@ -86,7 +86,9 @@ nypd_tr <- left_join(nypd_tr, days, by = "occurred_on")
 #   classes    (pal_classes): Classes / No classes, weekdays only.
 #              No classes = Holiday/Recess + Summer Break, COVID left out
 #              (the comparison used for H3). Other days get NA.
-nypd_tr$hour_group <- ifelse(nypd_tr$hour %in% SPIKE_HOURS, "Spike hours", "Other hours")
+# complaints without an hour get NA (not "Other hours")
+nypd_tr$hour_group <- ifelse(is.na(nypd_tr$hour), NA,
+                             ifelse(nypd_tr$hour %in% SPIKE_HOURS, "Spike hours", "Other hours"))
 
 nypd_tr$classes <- case_when(
   nypd_tr$school_day == "Classes"                             ~ "Classes",

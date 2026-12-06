@@ -8,6 +8,7 @@ source("R/04_setup.R")
 # 3. sugestões?
 # 4. devo dar label à shade e fazer highlight nas horas dos peaks?
 #    (por exemplo bold, laranja mais escuro, e label?)
+# 5. vale a pena considerar também o pico do fim de semana em weighted aggregation?
 
 # The goal here is to recreate the most important steps in my exploration, 
 # more specifically re-tracing the trajectory that led me to discover that
@@ -19,7 +20,8 @@ source("R/04_setup.R")
 
 valid_ages <- names(pal_age)
 
-young_tr <- nypd_tr |> filter(vic_age_group %in% valid_ages)
+# only complaints with an hour (the "time unknown" ones have hour NA, see 04_setup.R)
+young_tr <- nypd_tr |> filter(vic_age_group %in% valid_ages, !is.na(hour))
 
 # creates boolean minor column
 young_tr$minor <- young_tr$vic_age_group == "<18"
@@ -38,7 +40,7 @@ minor_counts_plt <- ggplot(minor_counts, aes(x = hour, y = n)) +
   # this is used for that shade behind peak hours
   annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
            ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
-  
+
   geom_line(colour = ORANGE) +
   geom_point(colour = ORANGE) +
   
@@ -63,7 +65,7 @@ minor_pct_plt <- ggplot(minor_pct, aes(x = hour, y = percentage)) +
   # again, shade (should I label?)
   annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
            ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
-  
+
   geom_line(colour = ORANGE) +
   geom_point(colour = ORANGE) +
   
@@ -103,14 +105,22 @@ minor_days$school_day <- factor(minor_days$school_day, levels = names(pal_day))
 
 # percentage (hover %)
 minor_days$percent <- scales::percent(minor_days$percentage, accuracy = 0.1)
+
+# expected value for Classes: all days without classes together (see NO_CLASS_DAYS in setup)
+no_class_minor <- young_tr |> filter(school_day %in% NO_CLASS_DAYS) |> group_by(hour) |>
+  summarise(percentage = mean(minor), .groups = "drop")
+
 minor_days_plt <- ggplot(minor_days, aes(x = hour, y = percentage, colour = school_day,
                                          group = school_day, percent = percent, n = n_minor)) +
   # same shade as in 1 and 1.1
   annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
            ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
+  # spike rule: Classes is only a spike above 1.75x the days without classes
+  # (stricter than the professor's 1.5x suggestion, see PEAK_RATIO in the setup)
+  # (peak_line also sets the colours: pal_day plus the dashed line, in one legend)
+  peak_line(no_class_minor, "percentage", "days without classes", pal_day) +
   geom_line() +
   geom_point() +
-  scale_colour_manual(values = pal_day) +
   
   # every hour marked, there's room on screen (might need to change if in paper!)
   scale_x_hours +
@@ -151,12 +161,19 @@ ages_hours$vic_age_group <- factor(ages_hours$vic_age_group, levels = names(pal_
 # percentage as % (hover)
 ages_hours$percent <- scales::percent(ages_hours$percentage, accuracy = 0.1)
 
+# expected value for under 18: all victims 18 and over together, on the same days
+adult_hours <- young_tr |> filter(school_day == "Classes", !minor) |> count(hour) |>
+  mutate(percentage = n / sum(n))
+
 # group keeps one line per age group (text in aes would mess up the lines otherwise)
 ages_hours_plt <- ggplot(ages_hours, aes(x = hour, y = percentage, colour = vic_age_group,
                                          group = vic_age_group, percent = percent, n = n)) +
+  # spike rule: under 18 is only a spike above 1.75x the victims 18 and over
+  # (stricter than the professor's 1.5x suggestion, see PEAK_RATIO in the setup)
+  # (peak_line also sets the colours: pal_age plus the dashed line, in one legend)
+  peak_line(adult_hours, "percentage", "victims 18 and over", pal_age) +
   geom_line() +
   geom_point() +
-  scale_colour_manual(values = pal_age) +
   scale_x_hours +
   scale_y_continuous(labels = scales::percent, limits = c(0, NA)) +
   # plotly drops subtitles, so the subtitle goes inside the title
@@ -194,13 +211,23 @@ all_days$school_day <- factor(all_days$school_day, levels = names(pal_day))
 # percentage (hover %)
 all_days$percent <- scales::percent(all_days$percentage, accuracy = 0.1)
 
+# expected value for Classes: the same mean of age groups, on all days without classes together
+no_class_ages <- young_tr |> filter(school_day %in% NO_CLASS_DAYS) |> count(vic_age_group, hour) |>
+  group_by(vic_age_group) |> mutate(percentage = n / sum(n)) |> ungroup()
+
+no_class_mean <- no_class_ages |> group_by(hour) |>
+  summarise(percentage = sum(percentage) / length(valid_ages), .groups = "drop")
+
 all_days_plt <- ggplot(all_days, aes(x = hour, y = percentage, colour = school_day,
                                      group = school_day, percent = percent, n = n)) +
   annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
            ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
+  # spike rule: Classes is only a spike above 1.75x the days without classes
+  # (stricter than the professor's 1.5x suggestion, see PEAK_RATIO in the setup)
+  # (peak_line also sets the colours: pal_day plus the dashed line, in one legend)
+  peak_line(no_class_mean, "percentage", "days without classes", pal_day) +
   geom_line() +
   geom_point() +
-  scale_colour_manual(values = pal_day) +
   scale_x_hours +
   scale_y_continuous(labels = scales::percent, limits = c(0, NA)) +
   labs(title = paste0("Victims on Public Transport, by Kind of Day",
@@ -243,13 +270,21 @@ weighted_days$school_day <- factor(weighted_days$school_day, levels = names(pal_
 # percentage (hover %)
 weighted_days$percent <- scales::percent(weighted_days$percentage, accuracy = 0.1)
 
+# expected value for Classes: the same weighted sum, on all days without classes together
+# (no_class_ages comes from 2.2)
+no_class_weighted <- left_join(no_class_ages, age_weights, by = "vic_age_group") |>
+  group_by(hour) |> summarise(percentage = sum(percentage * weight), .groups = "drop")
+
 weighted_days_plt <- ggplot(weighted_days, aes(x = hour, y = percentage, colour = school_day,
                                                group = school_day, percent = percent, n = n)) +
   annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
            ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
+  # spike rule: Classes is only a spike above 1.75x the days without classes
+  # (stricter than the professor's 1.5x suggestion, see PEAK_RATIO in the setup)
+  # (peak_line also sets the colours: pal_day plus the dashed line, in one legend)
+  peak_line(no_class_weighted, "percentage", "days without classes", pal_day) +
   geom_line() +
   geom_point() +
-  scale_colour_manual(values = pal_day) +
   scale_x_hours +
   scale_y_continuous(labels = scales::percent, limits = c(0, NA)) +
   labs(title = paste0("Victims on Public Transport, by Kind of Day",
@@ -320,7 +355,15 @@ save_png(all_week_plt, FIG_WHEN, "3_victims_weekday", wide = FALSE)
 
 # Percentages for non-class days now accompany the first peak closer, but the second
 # peak remains a dominant issue: therefore, schooldays on the 13-17h interval remain
-# anomalous times across all workdays (the "when" of the issue), identifiable on all 
-# citizen age groups but with increased incidence in underage victims.
+# anomalous times across all workdays (the "when" of the issue), with increased incidence 
+# in underage victims.
+
+# With the 1.5x rationale, it might not be possible to consider that this holds
+# for all ages since on equal weights it barely passes, and it doesn't hold for the
+# afternoon peak on proportion-weighted averages
+
+# Additionally, there might be another case study on weekends when applying weighted
+# average of all ages, during 1-6 am values show an increase vs when compared to all
+# other day types, including classes (night out returning home I assume)
 
 # note: actual peak for all ages slightly shifts from 7 to 8am, but irrelevant I think

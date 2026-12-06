@@ -64,6 +64,11 @@
 #   save_png(p, folder, name, wide = FALSE, caption = CAP_NYPD)
 #   save_html(p, folder, name, caption = CAP_NYPD)
 #   peak_axis(data, y)    hour axis for paper plots: usual ticks + the peak hour of each spike
+#   peak_line(expected, y, expected_name, pal)   dashed line at PEAK_RATIO (1.5x) times the expected line
+
+# Peak rule
+#   PEAK_RATIO     1.5: a value is only a spike if it is at least 1.5x its expected value
+#   NO_CLASS_DAYS  Weekend, Holiday/Recess, Summer Break: the expected value for days with classes
 
 # For example:
 #   source("R/04_setup.R")
@@ -128,7 +133,7 @@ NEAREST_HOUR <- TRUE
 #   TRUE:  00:00:00, 00:01:00 and 12:00:00 get hour NA (see ROUND_TIMES below)
 #   FALSE: they keep the file's own hour
 # After changing it, set REBUILD_CLEAN <- TRUE once (the checks below stop otherwise)
-ROUND_TIMES_NA <- FALSE
+ROUND_TIMES_NA <- TRUE
 
 # rationale:
 #  - data/nypd_2020_2026.rds is not modified
@@ -172,7 +177,7 @@ if (!file.exists("data/nypd_clean.rds") | REBUILD_CLEAN) {
                                is.na(susp_age_group), susp_age_group, NA_character_)
   )
 
-  # Hours (written by Claude): the nearest hour of cmplnt_fr_tm ("HH:MM:SS"),
+  # Hours (created by adapting with Claude): the nearest hour of cmplnt_fr_tm ("HH:MM:SS"),
   # so minutes 30 and over go to the next hour (14:30 -> 15h), capped at 23h for now
   if (NEAREST_HOUR) {
     hh <- as.integer(substr(nypd$cmplnt_fr_tm, 1, 2))
@@ -361,7 +366,11 @@ SPIKE_START <- c(6, 13)
 SPIKE_END   <- c(9, 17)
 SPIKE_HOURS <- c(SPIKE_START[1]:SPIKE_END[1], SPIKE_START[2]:SPIKE_END[2])
 
-# peak_axis(): hour axis for one-line hourly plots (paper), written by Claude.
+
+# Code below was made with claude and generalizes the peak identification
+# across all different plots
+
+# peak_axis(): hour axis for one-line hourly plots (paper
 # The usual ticks (0, 5, 10, 15, 20) plus the highest hour of each spike
 # interval (e.g. 7 and 15), with a dashed line from the axis up to each peak.
 # A usual tick right next to a peak is dropped so the numbers don't touch.
@@ -392,6 +401,53 @@ peak_axis <- function(data, y) {
              linetype = "dashed", colour = REF_LINE, linewidth = 0.4),
     # usual ticks plus the peak hours, all in the same style
     scale_x_continuous(breaks = sort(unique(c(usual, peak_hour))))
+  )
+}
+
+
+# --------- Peak Rule (professor's suggestion) ---------- #
+
+# The professor's feedback (PPA, given for H2): a value is only a spike when it is
+# at least 1.5x its expected value
+
+
+# Everyone uses PEAK_RATIO, so the rule is the same in every plot.
+# A plot with a single line has nothing to compare with, so it gets no threshold.
+PEAK_RATIO <- 1.5
+
+# Days without classes, together, as the expected value for days with classes
+# (COVID left out: schools were closed or hybrid, so it's neither)
+NO_CLASS_DAYS <- c("Weekend", "Holiday/Recess", "Summer Break")
+
+# peak_line(): adapted by claude from previous code
+
+# Dashed line at PEAK_RATIO x the expected line, every hour,
+# with its own legend entry (e.g. "1.5x days without classes").
+# Wherever the tested line goes above it, that hour is a spike by the professor's rule.
+# It also sets the plot's colours, so the plot doesn't need its own scale_colour_manual():
+# the palette plus the dashed line in REF_LINE, all in one legend
+# (a second legend would rename the plotly lines to "(Classes,1)").
+#   expected       one row per hour: the line that gives the expected value
+#   y              the column on the y axis, in quotes
+#   expected_name  what the expected line is, for the legend
+#   pal            the plot's palette (pal_day, pal_age...)
+# Use:  + peak_line(no_class_minor, "percentage", "days without classes", pal_day)
+peak_line <- function(expected, y, expected_name, pal) {
+
+  # PEAK_RATIO x the expected value, at every hour
+  expected$threshold <- PEAK_RATIO * expected[[y]]
+
+  # its name in the legend
+  label <- paste0(PEAK_RATIO, "x ", expected_name)
+  expected$line <- label
+
+  # the plot's palette plus the dashed line
+  colours <- c(pal, setNames(REF_LINE, label))
+
+  list(
+    geom_line(data = expected, aes(x = hour, y = threshold, colour = line), inherit.aes = FALSE,
+              linetype = "dashed", linewidth = 0.4),
+    scale_colour_manual(values = colours, breaks = names(colours))
   )
 }
 
