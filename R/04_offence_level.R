@@ -10,13 +10,11 @@ source("R/04_setup.R")
 # Exact 00:00, 00:01 and 12:00 are left out: they may stand for an unknown time
 times <- c("00:00:00", "00:01:00", "12:00:00")
 
-#----------------------------------------------------
 # Plot 1
 # For each level and hour:
 #   n complaints
 #   share_of_level share of that level's complaints that happen in this hour
 #   share_in_hour  share of this hour's complaints that are of this level
-#----------------------------------------------------
 prep_levels_hour <- function(df) {
   d <- df |>
     filter(!is.na(hour), !cmplnt_fr_tm %in% times, law_cat_cd %in% LEVEL) |>
@@ -28,7 +26,7 @@ prep_levels_hour <- function(df) {
     mutate(share_in_hour = n / sum(n)) |>
     ungroup() |>
     mutate(level = factor(law_cat_cd, levels = LEVEL, labels = c("Felony", "Misdemeanor", "Violation")),
-           hour_group = ifelse(hour %in% SPIKE_HOURS, "Spike hours", "Other hours")) #
+           hour_group = ifelse(hour %in% SPIKE_HOURS, "Spike hours", "Other hours")) 
   
   # Text for the plotly hover box
   d$hover <- paste0(d$level, ", ", d$hour, "h",
@@ -43,7 +41,7 @@ n_levels <- function(levels_hour) {
   levels_hour |> group_by(level) |> summarise(n = sum(n), .groups = "drop")
 }
 
-# Choose which share to show (share_of_level or share_in_hour).
+# Plot 1 uses share_of_level
 plot_levels_hour <- function(levels_hour) {
   totals <- n_levels(levels_hour)
   ggplot(levels_hour, aes(x = hour, y = share_of_level, colour = level, group = level, text = hover)) +
@@ -105,7 +103,8 @@ plot_severity <- function(severity) {
     scale_fill_manual(values = pal_hours) +
     scale_y_continuous(labels = scales::percent) +
     labs(title = "Spike hours: more misdemeanors, \nfewer felonies",
-         subtitle = "Public transport, 2020-2025. \nSpike hours: 6-9h and 13-17h.",
+         subtitle = paste0("Public transport, 2020-2025.\nSpike hours: ",
+                           paste0(SPIKE_START, "-", SPIKE_END, "h", collapse = " and "), "."),
          x = NULL, y = "% of the complaints", fill = NULL) +
     theme(legend.position = c(1,1), legend.justification = c(1,1),legend.key.size = unit(0.35, "cm"), plot.title.position = "plot")
 }
@@ -122,6 +121,20 @@ save_html(ggplotly(p_severity, tooltip = "text"), FIG_LEVELS, "p6_severity_spike
 # The most common offences in the spike hours vs the other hours
 
 n_top_offences <- 6
+
+# Readable names for the offences in the plot (pd_desc is cut at 30 characters)
+short_names <- c(
+  "THEFT OF SERVICES, UNCLASSIFIE" = "Theft of services (fare evasion)",
+  "HARASSMENT,SUBD 3,4,5"          = "Harassment (subd. 3, 4, 5)",
+  "HARASSMENT,SUBD 1,CIVILIAN"     = "Harassment (subd. 1, civilian)",
+  "ASSAULT 3"                      = "Assault 3",
+  "WEAPONS POSSESSION 3"           = "Weapons possession 3",
+  "LARCENY,PETIT FROM OPEN AREAS," = "Petit larceny, open areas",
+  "ASSAULT 2,1,UNCLASSIFIED"       = "Assault 2 and 1",
+  "CONTROLLED SUBSTANCE, POSSESSI" = "Controlled substance, possession",
+  "CRIMINAL MISCHIEF 4TH, GRAFFIT" = "Criminal mischief 4th, graffiti",
+  "N.Y.C. TRANSIT AUTH. R&R"       = "Transit rules (NYC Transit R&R)"
+)
 
 prep_offences <- function(df, n_top = n_top_offences) {
   d <- df |>
@@ -144,7 +157,9 @@ prep_offences <- function(df, n_top = n_top_offences) {
     group_by(pd_desc) |>
     mutate(ratio = share[hour_group == "Spike hours"] / share[hour_group == "Other hours"]) |>
     ungroup() |>
-    mutate(offence = tools::toTitleCase(tolower(pd_desc)))
+    mutate(offence = ifelse(pd_desc %in% names(short_names),
+                            unname(short_names[pd_desc]),
+                            tools::toTitleCase(tolower(pd_desc))))
     
   # Text for the plotly hover box
   d$hover <- paste0(d$offence, ", ", d$hour_group,
@@ -177,11 +192,6 @@ p_offences
 save_png(p_offences, FIG_LEVELS, "p7_top_offences", wide = TRUE)
 save_html(ggplotly(p_offences, tooltip = "text"), FIG_LEVELS, "p7_top_offences")
 
-
-
-# Extras possíveis (só se houver tempo):
-#   - gravidade nos transportes (plano do Rafa: confirmar com ele se é por tipo de transporte,
-#     metro/autocarro/paragem com prem_typ_desc, ou transportes vs resto da cidade)
-#   - repetir o P6 ou o P7 só para vítimas menores ou só para dias de aulas, para ligar ao 04_when.R
-#
-# O Plot 1 (níveis ao longo das horas, plano do Rafa) não estava no diagrama: decidir se fica ou se é substituído pelo P6
+# Possible extras:
+#   - severity in public transport vs the rest of the city
+#   - repeat P6 or P7 only for underage victims or only for school days, to link with 04_when.R
