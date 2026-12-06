@@ -118,10 +118,20 @@ FIG_WHERE <- file.path(FIG_DIR, "where")
 
 REBUILD_CLEAN <- FALSE
 
+# Hour rule (being tested):
+#   TRUE:  each hour is the half hour on each side of it (15h = [14:30, 15:30[)
+#   FALSE: the file's own hour (15h = [15:00, 15:59])
+# After changing it, set REBUILD_CLEAN <- TRUE once (the checks below stop otherwise)
+NEAREST_HOUR <- FALSE
+
 # rationale:
 #  - data/nypd_2020_2026.rds is not modified
 #  - "(null)" -> NA 
 #  - Age groups other than <18, 18-24, 25-44, 45-64, 65+, UNKNOWN -> NA
+#  - if NEAREST_HOUR is TRUE, hour is rebuilt from cmplnt_fr_tm: each hour is the half hour on each side of it,
+#    e.g. 15h = [14:30, 15:30[, so a time rounded to "15:00" sits in the middle of its hour.
+#    For now there is no wrap to the next day: 00h = [00:00, 00:30[ and 23h = [22:30, 23:59]
+#  - Times used as "time unknown" (00:00:00, 00:01:00, 12:00:00) -> hour NA
 #  - No rows removed (3 386 974)
 #  - data/nypd_clean.rds is written only when:
 #    - it is missing or REBUILD_CLEAN is TRUE
@@ -130,7 +140,11 @@ REBUILD_CLEAN <- FALSE
 n_expected <- 3386974
 valid_ages <- c("<18", "18-24", "25-44", "45-64", "65+", "UNKNOWN")
 
-# Claude helped setup these conditionals 
+# Recorded times far more common than their neighbours (docs/data_quality.txt, section 7):
+# they stand for "time unknown", so they get no hour
+ROUND_TIMES <- c("00:00:00", "00:01:00", "12:00:00")
+
+# Claude helped setup these conditionals
 
 if (!file.exists("data/nypd_clean.rds") | REBUILD_CLEAN) {
 
@@ -152,6 +166,17 @@ if (!file.exists("data/nypd_clean.rds") | REBUILD_CLEAN) {
                                is.na(susp_age_group), susp_age_group, NA_character_)
   )
 
+  # Hours (written by Claude): the nearest hour of cmplnt_fr_tm ("HH:MM:SS"),
+  # so minutes 30 and over go to the next hour (14:30 -> 15h), capped at 23h for now
+  if (NEAREST_HOUR) {
+    hh <- as.integer(substr(nypd$cmplnt_fr_tm, 1, 2))
+    mm <- as.integer(substr(nypd$cmplnt_fr_tm, 4, 5))
+    nypd$hour <- pmin(hh + (mm >= 30), 23L)
+  }
+
+  # "Time unknown" times -> hour NA (the row stays)
+  nypd$hour[nypd$cmplnt_fr_tm %in% ROUND_TIMES] <- NA
+
   saveRDS(nypd, "data/nypd_clean.rds")
   cat("Rebuilt data/nypd_clean.rds\n")
 
@@ -169,6 +194,12 @@ if (nrow(nypd) != n_expected)                          stop("nypd_clean.rds does
 if (sum(null_left) > 0)                                stop("nypd_clean.rds still has \"(null)\" text. Set REBUILD_CLEAN <- TRUE.")
 if (!all(nypd$vic_age_group  %in% c(valid_ages, NA)))  stop("nypd_clean.rds has invalid victim ages. Set REBUILD_CLEAN <- TRUE.")
 if (!all(nypd$susp_age_group %in% c(valid_ages, NA)))  stop("nypd_clean.rds has invalid suspect ages. Set REBUILD_CLEAN <- TRUE.")
+if (any(!is.na(nypd$hour[nypd$cmplnt_fr_tm %in% ROUND_TIMES]))) stop("nypd_clean.rds still has hours for 00:00, 00:01 or 12:00 (old hour rules). Set REBUILD_CLEAN <- TRUE.")
+
+# a time like 14:45 tells which hour rule the file was built with (15h if NEAREST_HOUR, 14h if not)
+if (any(nypd$hour[nypd$cmplnt_fr_tm %in% "14:45:00"] != ifelse(NEAREST_HOUR, 15, 14), na.rm = TRUE)) {
+  stop("nypd_clean.rds was built with the other hour rule (NEAREST_HOUR). Set REBUILD_CLEAN <- TRUE.")
+}
 
 cat("nypd:", format(nrow(nypd), big.mark = ","), "rows,", ncol(nypd), "columns. Checks passed.\n")
 
