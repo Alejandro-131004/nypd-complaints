@@ -12,7 +12,10 @@
 # W2 precincts: the 10 with the most spike-hour victims, by severity
 # W3 subway stations: the 10 with the most spike-hour victims, by severity
 #===============================================================================
-# Station matching (W3, W4) written with AI help.
+# TODO (next checkpoint): W4 subway stations per rider, using the MTA ridership
+# The two datasets (NYPD and MTA) have no shared code for stations, and the names are written differently
+# We'll need to match 
+
 source("R/04_setup.R")
 
 
@@ -30,14 +33,14 @@ class_tr$level <- factor(class_tr$law_cat_cd, levels = LEVEL,
                          labels = c("Felony", "Misdemeanor", "Violation"))
 pal_level <- c(Felony = NAVY, Misdemeanor = BLUE, Violation = LIGHT_BLUE)
 
-# Only the spike hours (W2, W3, W4)
+# Only the spike hours (W2, W3)
 spike_tr <- class_tr |> filter(hour_group == "Spike hours", !is.na(level))
 
 
 # ------------ W1. Boroughs: spike hours vs other hours ------------
 
 # Share of each group's victims in each borough.
-# Orange longer than navy = more than the borough's usual share at the spiker hours
+# Orange longer than navy = more than the borough's usual share at the spike hours
 
 boro <- class_tr |> 
   filter(!is.na(borough)) |>
@@ -54,7 +57,7 @@ p_boro <-ggplot(boro, aes(x=share, y=borough, fill=hour_group)) +
   scale_x_continuous(labels = scales::percent) + 
   labs(title = "Victims on Public Transport, by Borough",
        subtitle = paste0("Days with classes, 2020-2025\n",
-                         "n= ", scales::comma(sum(boro$n)), " victims"),
+                         "n = ", scales::comma(sum(boro$n)), " victims"),
        x = "Share of each group's victims", y = NULL, fill = NULL) + 
   theme(legend.position = "top", panel.grid.major.y= element_blank())
 p_boro
@@ -91,62 +94,6 @@ p_pct <- ggplot(pct, aes(x = n, y = reorder(precinct, total), fill = level)) +
 p_pct
 
 save_png(p_pct, FIG_WHERE, "2_precincts", wide = TRUE, caption = CAP_NYPD_CAL)
-
-
-
-# ------------ Subway stations: NYPD name -> MTA station ------------
-
-# The two datasets (NYPD and MTA) have no shared code for stations, and the names are written differently, 
-# so each NYPD station gets the nearest MTA station complex (median position of its complaints).
-# A few old or odd NYPD names land on the wrong complex and are fixed by hand.
-# The key is name + precinct, because one name can be several stations
-# (ATLANTIC AVENUE is the L train in precinct 73 and Barclays Ctr in 78).
-STATION_FIX <- c(
-  "59 ST.-COLUMBUS CIRCLE 18"         = "59 St-Columbus Circle (A,B,C,D,1)",
-  "CHAMBERS ST.-WORLD TRADE CENTE 1"  = "Chambers St (A,C)/WTC (E)/Park Pl (2,3)/Cortlandt (R,W)",
-  "PARK PLACE 1"                      = "Chambers St (A,C)/WTC (E)/Park Pl (2,3)/Cortlandt (R,W)",
-  "BROADWAY/LAFAYETTE 5"              = "Broadway-Lafayette St (B,D,F,M)/Bleecker St (6)",
-  "BROADWAY/LAFAYETTE 9"              = "Broadway-Lafayette St (B,D,F,M)/Bleecker St (6)",
-  "ATLANTIC AVENUE 88"                = "Atlantic Av-Barclays Ctr (B,D,N,Q,R,2,3,4,5)",
-  "110 ST.-CATHEDRAL PKWY. 24"        = "Cathedral Pkwy (110 St) (1)",
-  "45 ROAD-COURT HOUSE SQUARE 108"    = "Court Sq (E,G,M,7)",
-  "METROPOLITAN AVENUE 104"           = "Middle Village-Metropolitan Av (M)",
-  "BEACH 36 STREET 101"               = "Beach 36 St (A)",
-  "BAYCHESTER AVENUE 47"              = "Baychester Av (5)",
-  "ROOSEVELT ISLAND 114"              = "Roosevelt Island (F)"
-)
-
-# Subway victims (transit district offices are not stations)
-sub_tr <- vic_tr |>
-  filter(prem_typ_desc == "TRANSIT - NYC SUBWAY", !is.na(station_name),
-         !grepl("^DISTRICT", station_name))
-
-stations <- sub_tr |>
-  group_by(station_name, addr_pct_cd) |>
-  summarise(lat = median(latitude), lon = median(longitude), .groups = "drop")
-
-complexes <- mta |> distinct(station_complex, borough, latitude, longitude)
-
-# In New York, 1 degree is about 111 km north-south and 84 km east-west
-stations$station_complex <- NA
-for (i in 1:nrow(stations)) {
-  km <- sqrt(((complexes$latitude  - stations$lat[i]) * 111)^2 +
-               ((complexes$longitude - stations$lon[i]) * 84)^2)
-  stations$station_complex[i] <- complexes$station_complex[which.min(km)]
-}
-
-stations$key <- paste(stations$station_name, stations$addr_pct_cd)
-fix <- stations$key %in% names(STATION_FIX)
-stations$station_complex[fix] <- STATION_FIX[stations$key[fix]]
-sum(fix)   # should be 12, one per fix
-
-sub_tr <- left_join(sub_tr, stations |> select(station_name, addr_pct_cd, station_complex),
-                    by = c("station_name", "addr_pct_cd"))
-
-# Station name without the lines, e.g. "14 St-Union Sq (L,N,Q,R,W,4,5,6)" -> "14 St-Union Sq"
-sub_tr$station <- gsub(" \\([A-Z0-9,]+\\)", "", sub_tr$station_complex)
-
-
 
 
 # ------------ W3. Subway stations ------------
