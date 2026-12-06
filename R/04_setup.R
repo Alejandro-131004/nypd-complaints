@@ -41,6 +41,7 @@
 #   pal_day     the 5 kinds of day (interactive only)
 #   pal_age     the 5 age groups (interactive only)
 #   scale_fill_count    the fill for every heatmap
+#   scale_x_hours       the hour axis for interactive hourly plots (every hour marked)
 
 # Orders
 #   LEVEL       FELONY, MISDEMEANOR, VIOLATION
@@ -61,6 +62,7 @@
 # Functions
 #   save_png(p, folder, name, wide = FALSE, caption = CAP_NYPD)
 #   save_html(p, folder, name, caption = CAP_NYPD)
+#   peak_axis(data, y)    hour axis for paper plots: usual ticks + the peak hour of each spike
 
 # For example:
 #   source("R/04_setup.R")
@@ -224,6 +226,9 @@ BOROUGHS <- c("BRONX", "BROOKLYN", "MANHATTAN", "QUEENS", "STATEN ISLAND")
 scale_fill_count <- scale_fill_gradient(low = SEQ_LOW, high = SEQ_HIGH,
                                         na.value = "white", labels = scales::comma)
 
+# Hour axis, same in every hourly plot: every hour marked (0 to 23)
+scale_x_hours <- scale_x_continuous(breaks = 0:23)
+
 
 
 # ------------- Sizes & Saving Conventions ---------------- #
@@ -232,18 +237,33 @@ scale_fill_count <- scale_fill_gradient(low = SEQ_LOW, high = SEQ_HIGH,
 # so we asked claude to define these functions that do exactly that
 
 # Sizes in inches = the size the figure is printed at (never shrunk in LaTeX)
-COL_W  <- 3.5;   COL_H  <- 3.0    # one column
+
+# one column: LaTeX shrinks it to 3.5 in (83%), tick labels print at 8 pt, the minimum
+# please don't touch this or it will go below threshold for twocolumn!
+COL_W  <- 4.2;   COL_H  <- 3.5    
 WIDE_W <- 7.16;  WIDE_H <- 3.5    # both columns
 DPI    <- 300
 
-# Letter size: smallest text 9.6 pt on paper, close to the article's 10 pt body text.
-# Ticks, legend, captions 9.6 pt; axis titles 12 pt; title 14.4 pt.
+# Letter size: tick labels stay at 9.6 pt (readable in print);
+# titles are smaller so they don't crush a one-column figure.
+# Title 12 pt bold; subtitle 9.6 pt; axis titles 10.8 pt; ticks 9.6 pt; caption 8.4 pt
 BASE_SIZE <- 12
-theme_set(theme_minimal(base_size = BASE_SIZE))   # every ggplot uses this from now on
-TEXT_SIZE <- 0.8 * BASE_SIZE / .pt                 # geom_text() / annotate(): same as tick labels
+theme_set(
+  theme_minimal(base_size = BASE_SIZE) +
+    theme(
+      plot.title.position   = "plot",   # title and caption use the full width
+      plot.caption.position = "plot",
+      plot.title    = element_text(size = rel(1), face = "bold"),
+      plot.subtitle = element_text(size = rel(0.8), colour = TEXT_2),
+      plot.caption  = element_text(size = rel(0.7), colour = TEXT_2, hjust = 0),
+      axis.title    = element_text(size = rel(0.9)),
+      panel.grid.minor = element_blank()
+    )
+)
+TEXT_SIZE <- 0.8 * BASE_SIZE / .pt   # geom_text() / annotate(): same as tick labels
 
 # Citations, split so each line fits one column at 9.6 pt
-CAP_NYPD <- "Data: NYPD Complaint Data, NYC Open Data\n(complaints reported from January 2020\nto June 2026)"
+CAP_NYPD <- "Data: NYPD Complaint Data, NYC Open Data\n(complaints reported from January 2020 to June 2026)"
 CAP_CAL  <- "School calendar: NYC Public Schools,\n2019-20 to 2025-26 (schools.nyc.gov/calendar)"
 CAP_MTA  <- "Ridership: MTA Subway Hourly Ridership\n(2020-2024; Beginning 2025), data.ny.gov"
 
@@ -297,6 +317,40 @@ save_html <- function(p, folder, name, caption = CAP_NYPD) {
 SPIKE_START <- c(6, 13)
 SPIKE_END   <- c(9, 17)
 SPIKE_HOURS <- c(SPIKE_START[1]:SPIKE_END[1], SPIKE_START[2]:SPIKE_END[2])
+
+# peak_axis(): hour axis for one-line hourly plots (paper), written by Claude.
+# The usual ticks (0, 5, 10, 15, 20) plus the highest hour of each spike
+# interval (e.g. 7 and 15), with a dashed line from the axis up to each peak.
+# A usual tick right next to a peak is dropped so the numbers don't touch.
+#   data  one row per hour (a column called `hour`)
+#   y     the column on the y axis, in quotes
+# Use:  + peak_axis(minor_counts, "n")
+#       + peak_axis(minor_pct, "percentage")
+# Interactive plots keep scale_x_hours (every hour fits on screen).
+peak_axis <- function(data, y) {
+
+  # the highest hour inside each spike interval
+  peak_hour  <- c()
+  peak_value <- c()
+  for (i in seq_along(SPIKE_START)) {
+    inside     <- data[data$hour >= SPIKE_START[i] & data$hour <= SPIKE_END[i], ]
+    top        <- which.max(inside[[y]])
+    peak_hour  <- c(peak_hour,  inside$hour[top])
+    peak_value <- c(peak_value, inside[[y]][top])
+  }
+
+  # the usual ticks, minus any that sit right next to a peak
+  usual <- c(0, 5, 10, 15, 20)
+  usual <- usual[!(usual %in% c(peak_hour - 1, peak_hour + 1))]
+
+  list(
+    # dashed line from the axis up to each peak
+    annotate("segment", x = peak_hour, xend = peak_hour, y = -Inf, yend = peak_value,
+             linetype = "dashed", colour = REF_LINE, linewidth = 0.4),
+    # usual ticks plus the peak hours, all in the same style
+    scale_x_continuous(breaks = sort(unique(c(usual, peak_hour))))
+  )
+}
 
 
 # --------- External Datasets ---------- #
