@@ -122,7 +122,7 @@ REBUILD_CLEAN <- FALSE
 #   TRUE:  each hour is the half hour on each side of it (15h = [14:30, 15:30[)
 #   FALSE: the file's own hour (15h = [15:00, 15:59])
 # After changing it, set REBUILD_CLEAN <- TRUE once (the checks below stop otherwise)
-NEAREST_HOUR <- FALSE
+NEAREST_HOUR <- TRUE
 
 # "Time unknown" rule (being tested):
 #   TRUE:  00:00:00, 00:01:00 and 12:00:00 get hour NA (see ROUND_TIMES below)
