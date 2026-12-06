@@ -6,6 +6,8 @@ source("R/04_setup.R")
 # 1. perguntar se tamanhos estão ok assim
 # 2. perguntar se vale a pena incluir MTA aqui
 # 3. sugestões?
+# 4. devo dar label à shade e fazer highlight nas horas dos peaks?
+#    (por exemplo bold, laranja mais escuro, e label?)
 
 # The goal here is to recreate the most important steps in my exploration, 
 # more specifically re-tracing the trajectory that led me to discover that
