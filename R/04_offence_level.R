@@ -1,6 +1,8 @@
 #===============================================================================
 # 04_offence_level.R: which offences are behind the spikes
-#   Plot 1: each offence level (felony, misdemeanor, violation) across the hours, public transport
+# Plot 1: each offence level (felony, misdemeanor, violation) across the hours, public transport
+# P6: severity in the spike hours vs the other hours
+# P7: the most common offences in the spike hours vs the other hours
 #===============================================================================
 # Data preparation written with AI help (data manipulation only).
 source("R/04_setup.R")
@@ -119,7 +121,7 @@ save_html(ggplotly(p_severity, tooltip = "text"), FIG_LEVELS, "p6_severity_spike
 # P7
 # The most common offences in the spike hours vs the other hours
 
-n_top_offences <- 10
+n_top_offences <- 6
 
 prep_offences <- function(df, n_top = n_top_offences) {
   d <- df |>
