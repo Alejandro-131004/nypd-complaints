@@ -95,6 +95,14 @@ p_pct
 
 save_png(p_pct, FIG_WHERE, "2_precincts", wide = TRUE, caption = CAP_NYPD_CAL)
 
+# Interactive: the hover gives the number of each level behind the bar, and
+# clicking a level in the legend hides it (e.g. leave only the felonies)
+# plotly drops the subtitle, so it goes under the title
+p_pct_int <- p_pct +
+  aes(text = paste0(precinct, "\n", level, ": ", n, " of ", total, " victims")) +
+  labs(title = paste0("Precincts with the Most Spike-Hour Victims",
+                      "<br><sup>Public transport, days with classes, 2020-2025, the top 10</sup>"))
+save_html(ggplotly(p_pct_int, tooltip = "text"), FIG_WHERE, "2_precincts", caption = CAP_NYPD_CAL)
 
 # ------------ W3. Subway stations ------------
 
