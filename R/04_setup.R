@@ -29,6 +29,7 @@
 #   NAVY        the comparison
 #   DARK_BLUE, BLUE, LIGHT_BLUE   more comparison groups, dark to light
 #   CONTEXT     context, in grey
+#   PURPLE      COVID period
 #   SEQ_LOW, SEQ_HIGH   heatmaps, fewest to most
 #   SPIKE_BAND  band behind the spike hours
 #   REF_LINE    reference lines and thresholds (dashed)
@@ -189,7 +190,8 @@ NAVY        <- "#1B2A4A"   # the comparison
 DARK_BLUE   <- "#1F4E79"
 BLUE        <- "#2E75B6"
 LIGHT_BLUE  <- "#9DC3E6"
-CONTEXT     <- "#CCCCCC"   
+CONTEXT     <- "#CCCCCC"
+PURPLE      <- "#7B3294"   # COVID (lightness between NAVY and BLUE, far from LIGHT_BLUE)
 
 SEQ_LOW     <- "#F2F2F2"   # fewest 
 SEQ_HIGH    <- "#262626"   # most
@@ -209,7 +211,7 @@ pal_day <- c("Classes"        = ORANGE,
              "Weekend"        = NAVY,
              "Holiday/Recess" = BLUE,
              "Summer Break"   = LIGHT_BLUE,
-             "COVID"          = CONTEXT)
+             "COVID"          = PURPLE)
 
 # Interactive 2
 pal_age <- c("<18"   = ORANGE,
