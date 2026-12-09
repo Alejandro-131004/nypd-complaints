@@ -115,7 +115,7 @@ minor_days_plt <- ggplot(minor_days, aes(x = hour, y = percentage, colour = scho
   # same shade as in 1 and 1.1
   annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
            ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
-  # spike rule: Classes is only a spike above 1.75x the days without classes
+  # spike rule: Classes is only a spike above 1.5x the days without classes
   # (stricter than the professor's 1.5x suggestion, see PEAK_RATIO in the setup)
   # (peak_line also sets the colours: pal_day plus the dashed line, in one legend)
   peak_line(no_class_minor, "percentage", "days without classes", pal_day) +
@@ -168,7 +168,7 @@ adult_hours <- young_tr |> filter(school_day == "Classes", !minor) |> count(hour
 # group keeps one line per age group (text in aes would mess up the lines otherwise)
 ages_hours_plt <- ggplot(ages_hours, aes(x = hour, y = percentage, colour = vic_age_group,
                                          group = vic_age_group, percent = percent, n = n)) +
-  # spike rule: under 18 is only a spike above 1.75x the victims 18 and over
+  # spike rule: under 18 is only a spike above 1.5x the victims 18 and over
   # (stricter than the professor's 1.5x suggestion, see PEAK_RATIO in the setup)
   # (peak_line also sets the colours: pal_age plus the dashed line, in one legend)
   peak_line(adult_hours, "percentage", "victims 18 and over", pal_age) +
@@ -222,7 +222,7 @@ all_days_plt <- ggplot(all_days, aes(x = hour, y = percentage, colour = school_d
                                      group = school_day, percent = percent, n = n)) +
   annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
            ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
-  # spike rule: Classes is only a spike above 1.75x the days without classes
+  # spike rule: Classes is only a spike above 1.5x the days without classes
   # (stricter than the professor's 1.5x suggestion, see PEAK_RATIO in the setup)
   # (peak_line also sets the colours: pal_day plus the dashed line, in one legend)
   peak_line(no_class_mean, "percentage", "days without classes", pal_day) +
@@ -279,7 +279,7 @@ weighted_days_plt <- ggplot(weighted_days, aes(x = hour, y = percentage, colour 
                                                group = school_day, percent = percent, n = n)) +
   annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
            ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
-  # spike rule: Classes is only a spike above 1.75x the days without classes
+  # spike rule: Classes is only a spike above 1.5x the days without classes
   # (stricter than the professor's 1.5x suggestion, see PEAK_RATIO in the setup)
   # (peak_line also sets the colours: pal_day plus the dashed line, in one legend)
   peak_line(no_class_weighted, "percentage", "days without classes", pal_day) +
