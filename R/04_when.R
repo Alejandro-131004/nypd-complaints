@@ -367,3 +367,65 @@ save_png(all_week_plt, FIG_WHEN, "3_victims_weekday", wide = FALSE)
 # other day types, including classes (night out returning home I assume)
 
 # note: actual peak for all ages slightly shifts from 7 to 8am, but irrelevant I think
+
+
+# Extra: Adding victims with no age (fare evasion)
+
+# 4. Same as 2.2, with a 6th group: the complaints with no person as victim.
+# They have no age group: their victim is a business (vic_sex D) or the State (E),
+# e.g. fare evasion (docs/data_quality.txt, section 9)
+groups_tr <- nypd_tr |> filter(!is.na(hour), vic_age_group %in% valid_ages | vic_sex %in% c("D", "E"))
+groups_tr$victim <- ifelse(groups_tr$vic_age_group %in% valid_ages, groups_tr$vic_age_group, "No person")
+
+# first the share of each group's complaints at each hour, per kind of day (as in 2.2)
+groups_days <- groups_tr |>
+  filter(school_day %in% names(pal_day)) |> count(school_day, victim, hour) |>
+  group_by(school_day, victim) |> mutate(percentage = n / sum(n)) |> ungroup()
+
+# then the mean of the 6 groups, equal weights (every group counts the same)
+# divided by the 6 groups, so an hour where a group has no complaints counts as 0
+# (each line totals 100% over the day)
+everyone_days <- groups_days |> group_by(school_day, hour) |>
+  summarise(percentage = sum(percentage) / 6, n = sum(n), .groups = "drop")
+
+# new pallette
+everyone_days$school_day <- factor(everyone_days$school_day, levels = names(pal_day))
+
+# percentage (hover %)
+everyone_days$percent <- scales::percent(everyone_days$percentage, accuracy = 0.1)
+
+# expected value for Classes: the same mean of the 6 groups, on all days without classes together
+no_class_groups <- groups_tr |> filter(school_day %in% NO_CLASS_DAYS) |> count(victim, hour) |>
+  group_by(victim) |> mutate(percentage = n / sum(n)) |> ungroup()
+
+no_class_everyone <- no_class_groups |> group_by(hour) |>
+  summarise(percentage = sum(percentage) / 6, .groups = "drop")
+
+everyone_days_plt <- ggplot(everyone_days, aes(x = hour, y = percentage, colour = school_day,
+                                               group = school_day, percent = percent, n = n)) +
+  annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
+           ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
+  # spike rule: Classes is only a spike above 1.5x the days without classes
+  peak_line(no_class_everyone, "percentage", "days without classes", pal_day) +
+  geom_line() +
+  geom_point() +
+  scale_x_hours +
+  scale_y_continuous(labels = scales::percent, limits = c(0, NA)) +
+  labs(title = paste0("Complaints on Public Transport, by Kind of Day",
+                      "<br><sup>(mean of the 5 age groups and the no-person group, 2020-2025, n = ",
+                      scales::comma(sum(everyone_days$n)), " complaints)</sup>"),
+       x = "Time of Day", y = "Percentage of Complaints (mean of groups)", colour = "Kind of day")
+
+# hover shows the percent text instead of the raw y value
+everyone_days_int <- ggplotly(everyone_days_plt, tooltip = c("colour", "x", "percent", "n"))
+
+# Only Classes and Weekend on by default, the others are a click away on the legend
+for (i in seq_along(everyone_days_int$x$data)) {
+  if (isTRUE(everyone_days_int$x$data[[i]]$name %in% c("Holiday/Recess", "Summer Break", "COVID"))) {
+    everyone_days_int$x$data[[i]]$visible <- "legendonly"
+  }
+}
+
+everyone_days_int
+
+save_html(everyone_days_int, FIG_WHEN, "4_all_ages_no_person_school_days", caption = CAP_NYPD_CAL)
