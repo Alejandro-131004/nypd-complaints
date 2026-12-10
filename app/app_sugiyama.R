@@ -8,7 +8,8 @@
 #     P3 shows under 18, all ages, or all ages + no person as victim (a choice in P3: 04_when.R 2, 2.2, 4)
 #       P6 -> P7   click a level in P6: P7 opens with its offences    (04_offence_level.R)
 #       P4 -> P10  click a borough in P4: P10 opens with its precincts (04_where.R)
-#       P3 -> P5, P8 -> P9: P9 not developed yet
+#       P3 -> P5
+#       P8 -> P9   P9: spike-hour victims per million MTA riders, by station (04_where.R, W4)
 #     P1 -> P4, P6, P9: these plots use the spike hours found in P1 (SPIKE_START, SPIKE_END)
 #   - each "by" box points to the region of plots that goes deeper into it:
 #       by hour -> P1, P2, P3, P5    by borough -> P4, P10
@@ -553,6 +554,80 @@ p_st <- ggplot(st, aes(x = n, y = reorder(station, total), fill = level)) +
 # app: hover text, as in P10
 p8 <- p_st + aes(text = paste0(station, "\n", level, ": ", n, " of ", total, " victims"))
 
+# ------------ P9. Stations per rider (04_where.R, W4) ------------
+
+# NYPD and MTA have no shared station code, and the names are written differently:
+# each subway complaint goes to the nearest MTA station complex (coordinates), if within 300 m
+MAX_STATION_M <- 300
+
+# Stations with fewer spike-hour victims are left out (a few victims on few riders gives a high rate by chance)
+MIN_VICTIMS <- 20
+
+complexes <- mta |>
+  filter(!is.na(latitude), !is.na(longitude)) |>
+  distinct(station_complex_id, .keep_all = TRUE) |>
+  select(station_complex_id, station_complex, latitude, longitude)
+
+sub_tr <- spike_tr |>
+  filter(prem_typ_desc == "TRANSIT - NYC SUBWAY", !is.na(latitude), !is.na(longitude),
+         !grepl("^DISTRICT", station_name))   # transit district offices are not stations
+
+# Distance (haversine, metres) from each complaint point to each station complex
+pts <- sub_tr |> distinct(latitude, longitude)
+to_rad <- pi / 180
+dlat <- outer(pts$latitude,  complexes$latitude,  "-") * to_rad
+dlon <- outer(pts$longitude, complexes$longitude, "-") * to_rad
+a <- sin(dlat / 2)^2 + outer(cos(pts$latitude * to_rad), cos(complexes$latitude * to_rad)) * sin(dlon / 2)^2
+dist_m <- 2 * 6371000 * asin(pmin(sqrt(a), 1))
+
+pts$station_complex_id <- complexes$station_complex_id[max.col(-dist_m, ties.method = "first")]
+pts$dist_m <- apply(dist_m, 1, min)
+pts$station_complex_id[pts$dist_m > MAX_STATION_M] <- NA
+
+# MTA riders (paid entries) at the spike hours, on weekdays (MTA has no school calendar)
+riders <- mta |>
+  filter(hour %in% SPIKE_HOURS, wday_num <= 5) |>
+  group_by(station_complex_id) |>
+  summarise(riders = sum(riders, na.rm = TRUE), .groups = "drop")
+
+# Spike-hour victims per million riders, by level
+st_rate <- sub_tr |>
+  left_join(pts, by = c("latitude", "longitude")) |>
+  filter(!is.na(station_complex_id)) |>
+  count(station_complex_id, level) |>
+  group_by(station_complex_id) |>
+  mutate(total = sum(n)) |>
+  ungroup() |>
+  left_join(riders, by = "station_complex_id") |>
+  left_join(select(complexes, station_complex_id, station_complex), by = "station_complex_id") |>
+  filter(riders > 0) |>
+  mutate(rate       = n / riders * 1e6,
+         rate_total = total / riders * 1e6,
+         station    = sub("/.*", "", station_complex))
+
+top_rate <- st_rate |>
+  filter(total >= MIN_VICTIMS) |>
+  distinct(station_complex_id, station, total, riders, rate_total) |>
+  slice_max(rate_total, n = 10, with_ties = FALSE)
+
+st_rate <- st_rate |> filter(station_complex_id %in% top_rate$station_complex_id)
+
+p_rate <- ggplot(st_rate, aes(x = rate, y = reorder(station, rate_total), fill = level)) +
+  geom_col(width = 0.75, position = position_stack(reverse = TRUE)) +
+  geom_text(data = top_rate, aes(x = rate_total, y = reorder(station, rate_total),
+                                 label = scales::number(rate_total, accuracy = 0.1)),
+            inherit.aes = FALSE, hjust = -0.2, size = TEXT_SIZE, colour = TEXT_2) +
+  scale_fill_manual(values = pal_level) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Subway Stations with the Most Spike-Hour Victims per Rider",
+       subtitle = paste0("Days with classes, 2020-2025, the top 10 with at least ", MIN_VICTIMS, " victims\n",
+                         "Riders: MTA paid entries at the spike hours, weekdays"),
+       x = "Spike-hour victims per million riders", y = NULL, fill = NULL) +
+  theme(legend.position = "inside", legend.position.inside = c(1, 0), legend.justification = c(1, 0),
+        panel.grid.major.y = element_blank())
+
+p9 <- p_rate + aes(text = paste0(station, "\n", level, ": ", n, " of ", total, " victims\n",
+                                 scales::comma(riders), " riders at the spike hours (weekdays)"))
 
 # ------------ The diagram (menu) ------------
 
@@ -568,7 +643,7 @@ NODES <- data.frame(
             "weekday, class day", "5 boroughs", "and severity", "and precinct",
             "class days", "hourly share", "u18 boroughs", "hour×weekday", "boroughs", "precincts",
             "severity", "top offences", "stations", "per rider", ""),
-  kind  = c(rep("data", 8), "plot", "plot", "plot", rep("plot", 6), "todo", "app"),
+  kind  = c(rep("data", 8), rep("plot", 10), "app"),
   x     = c(70, 190, 310, 190,  76, 184, 256, 328,  40, 112, 40, 112, 184, 184, 256, 256, 328, 328, 190),
   y     = c(22, 22, 22, 68,  124, 124, 124, 124,  208, 208, 302, 302, 302, 396, 302, 396, 302, 396, 480),
   w     = c(104, 104, 104, 110,  136, 66, 66, 66,  rep(60, 10), 120),
@@ -687,7 +762,7 @@ DATA_TEXT <- list(
   mta = list("MTA ridership",
              paste0("MTA Subway Hourly Ridership, data.ny.gov, 2020-2025: riders per station complex, year, weekday and hour, ",
                     length(unique(mta$station_complex_id)), " station complexes (04_download_mta.R). ",
-                    "For P9 (riders per station), not developed yet."),
+                    "Used in P9: riders at the spike hours on weekdays, per station complex."),
              c("P9")),
   join = list("Clean + join (04_setup.R)",
               paste0("\"(null)\" becomes NA; invalid age groups become NA; the times that mean \"time unknown\" ",
@@ -873,10 +948,11 @@ PAGES <- list(
              "The 10 stations with the most spike-hour victims, by level (precinct in brackets).",
              CAP_NYPD_CAL),
   P9  = list("Which stations have the most spike-hour victims per rider?",
-             todo_output(paste0("It will divide each station's spike-hour victims by its MTA riders at the same hours ",
-                                "(data/mta_hourly.rds, already loaded by 04_setup.R), using the spike hours of P1 (",
-                                SPIKE_TEXT, ").")),
-             "", "")
+             plotlyOutput("p9", height = PLOT_H),
+             paste0("Spike-hour victims (days with classes) per million MTA paid entries at the spike hours (",
+                    SPIKE_TEXT, ", weekdays). Each complaint goes to the nearest MTA station within 300 m; ",
+                    "only stations with at least 20 victims."),
+             paste(CAP_NYPD_CAL, CAP_MTA, sep = "\n"))
 )
 
 plot_page <- function(id) {
@@ -1020,6 +1096,7 @@ server <- function(input, output, session) {
   output$p10 <- renderPlotly(to_plotly(plot_p10(borough_pick())))
 
   output$p8 <- renderPlotly(to_plotly(p8))
+  output$p9 <- renderPlotly(to_plotly(p9))
 
   # The plots that are clicked are drawn at the start, even on a hidden page:
   # plotly only sends clicks from a plot that is already drawn (otherwise it warns)
