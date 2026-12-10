@@ -8,7 +8,7 @@
 #     P3 shows under 18, all ages, or all ages + no person as victim (a choice in P3: 04_when.R 2, 2.2, 4)
 #       P6 -> P7   click a level in P6: P7 opens with its offences    (04_offence_level.R)
 #       P4 -> P10  click a borough in P4: P10 opens with its precincts (04_where.R)
-#       P3 -> P5, P8 -> P9: P5 and P9 not developed yet
+#       P3 -> P5, P8 -> P9: P9 not developed yet
 #     P1 -> P4, P6, P9: these plots use the spike hours found in P1 (SPIKE_START, SPIKE_END)
 #   - each "by" box points to the region of plots that goes deeper into it:
 #       by hour -> P1, P2, P3, P5    by borough -> P4, P10
@@ -456,6 +456,35 @@ p4 <- p_boro + aes(key = borough,
                    text = paste0(borough, ", ", hour_group, "\n", scales::percent(share, accuracy = 0.1),
                                  " of these hours' victims (n = ", scales::comma(n), ")"))
 
+# ------------ P5. Under-18 victims by borough (04_where.R, W1.1) ------------
+
+# day: the kind of day chosen in P5 (the script uses days with classes)
+plot_p5 <- function(day) {
+  d <- young_tr |> filter(minor, school_day == day)   # app: the kind of day chosen
+  d$borough <- tools::toTitleCase(tolower(d$boro_nm))
+  
+  boro_u18 <- d |>
+    filter(!is.na(borough)) |>
+    count(borough, hour_group) |>
+    group_by(hour_group) |>
+    mutate(share = n / sum(n)) |>
+    ungroup()
+  
+  p_boro_u18 <- ggplot(boro_u18, aes(x=share, y=borough, fill=hour_group)) +
+    geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+    scale_y_discrete(limits = rev) +
+    scale_fill_manual(values = pal_hours, breaks = names(pal_hours)) + #spike hours first
+    scale_x_continuous(labels = scales::percent) +
+    labs(title = "Under-18 Victims on Public Transport, by Borough",
+         subtitle = paste0(day, ", 2020-2025\n",
+                           "n = ", scales::comma(sum(boro_u18$n)), " under-18 victims"),
+         x = "Share of each group's victims", y = NULL, fill = NULL) +
+    theme(legend.position = "top", panel.grid.major.y= element_blank())
+  
+  # app: hover text, as in P4
+  p_boro_u18 + aes(text = paste0(borough, ", ", hour_group, "\n", scales::percent(share, accuracy = 0.1),
+                                 " of these hours' under-18 victims (n = ", scales::comma(n), ")"))
+}
 
 # ------------ P10. Precincts (04_where.R, W2) ------------
 
@@ -539,7 +568,7 @@ NODES <- data.frame(
             "weekday, class day", "5 boroughs", "and severity", "and precinct",
             "class days", "hourly share", "u18 boroughs", "hour×weekday", "boroughs", "precincts",
             "severity", "top offences", "stations", "per rider", ""),
-  kind  = c(rep("data", 8), "plot", "plot", "todo", rep("plot", 6), "todo", "app"),
+  kind  = c(rep("data", 8), "plot", "plot", "plot", rep("plot", 6), "todo", "app"),
   x     = c(70, 190, 310, 190,  76, 184, 256, 328,  40, 112, 40, 112, 184, 184, 256, 256, 328, 328, 190),
   y     = c(22, 22, 22, 68,  124, 124, 124, 124,  208, 208, 302, 302, 302, 396, 302, 396, 302, 396, 480),
   w     = c(104, 104, 104, 110,  136, 66, 66, 66,  rep(60, 10), 120),
@@ -817,8 +846,10 @@ PAGES <- list(
              CAP_NYPD_CAL,
              radioButtons("p3_who", NULL, P3_CHOICES, inline = TRUE)),
   P5  = list("In which boroughs are the under-18 victims?",
-             todo_output("It will show the boroughs of the under-18 victims, for the kind of day chosen in P3."),
-             "", ""),
+             plotlyOutput("p5", height = PLOT_H),
+             "Orange longer than navy: more than the borough's usual share of under-18 victims at the spike hours.",
+             CAP_NYPD_CAL,
+             radioButtons("p5_day", NULL, names(pal_day), inline = TRUE)),
   P6  = list("Are the complaints of the spike hours more or less severe?",
              plotlyOutput("p6", height = PLOT_H),
              "Share of each level among the complaints of the spike hours and of the other hours. Click a level to open its offences in P7.",
@@ -985,6 +1016,7 @@ server <- function(input, output, session) {
   output$p7 <- renderPlotly(to_plotly(plot_p7(input$p7_who, level_pick())))
 
   output$p4  <- renderPlotly(to_plotly(p4, source = "p4") |> event_register("plotly_click"))
+  output$p5  <- renderPlotly(to_plotly(plot_p5(input$p5_day)))
   output$p10 <- renderPlotly(to_plotly(plot_p10(borough_pick())))
 
   output$p8 <- renderPlotly(to_plotly(p8))

@@ -9,6 +9,7 @@
 #   Other hours (NAVY):   the comparison, same days
 #
 # W1 boroughs: share of the spike-hour victims vs share of the other-hour victims
+# W1.1 boroughs, under-18 victims only (P5)
 # W2 precincts: the 10 with the most spike-hour victims, by severity
 # W3 subway stations: the 10 with the most spike-hour victims, by severity
 #===============================================================================
@@ -64,6 +65,31 @@ p_boro
 
 save_png(p_boro, FIG_WHERE, "1_boroughs", caption = CAP_NYPD_CAL)
 
+
+# ------------ W1.1 (P5). Under-18 victims by borough ------------
+
+# Same as W1, only the under-18 victims (P3 -> P5 in the diagram)
+boro_u18 <- class_tr |>
+  filter(!is.na(borough), vic_age_group == "<18") |>
+  count(borough, hour_group) |>
+  group_by(hour_group) |>
+  mutate(share = n / sum(n)) |>
+  ungroup()
+boro_u18
+
+p_boro_u18 <- ggplot(boro_u18, aes(x=share, y=borough, fill=hour_group)) + 
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) + 
+  scale_y_discrete(limits = rev) + 
+  scale_fill_manual(values = pal_hours, breaks = names(pal_hours)) + #spike hours first
+  scale_x_continuous(labels = scales::percent) + 
+  labs(title = "Under-18 Victims on Public Transport, by Borough",
+       subtitle = paste0("Days with classes, 2020-2025\n",
+                         "n = ", scales::comma(sum(boro_u18$n)), " under-18 victims"),
+       x = "Share of each group's victims", y = NULL, fill = NULL) + 
+  theme(legend.position = "top", panel.grid.major.y= element_blank())
+p_boro_u18
+
+save_png(p_boro_u18, FIG_WHERE, "1_1_boroughs_under18", caption = CAP_NYPD_CAL)
 
 # ------------ W2. Precincts ------------
 
