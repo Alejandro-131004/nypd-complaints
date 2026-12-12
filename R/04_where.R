@@ -9,15 +9,14 @@
 #   Other hours (NAVY):   the comparison, same days
 #
 # W1 boroughs: share of the spike-hour victims vs share of the other-hour victims
+# W1.1 boroughs, under-18 victims only (P5)
 # W2 precincts: the 10 with the most spike-hour victims, by severity
 # W3 subway stations: the 10 with the most spike-hour victims, by severity
+# W4 subway stations per rider: spike-hour victims per million MTA riders (P9)
 #===============================================================================
-# TODO (next checkpoint): W4 subway stations per rider, using the MTA ridership
 # The two datasets (NYPD and MTA) have no shared code for stations, and the names are written differently
-# We'll need to match 
 
 source("R/04_setup.R")
-
 
 # ------------ Data ------------
 
@@ -64,6 +63,31 @@ p_boro
 
 save_png(p_boro, FIG_WHERE, "1_boroughs", caption = CAP_NYPD_CAL)
 
+
+# ------------ W1.1 (P5). Under-18 victims by borough ------------
+
+# Same as W1, only the under-18 victims (P3 -> P5 in the diagram)
+boro_u18 <- class_tr |>
+  filter(!is.na(borough), vic_age_group == "<18") |>
+  count(borough, hour_group) |>
+  group_by(hour_group) |>
+  mutate(share = n / sum(n)) |>
+  ungroup()
+boro_u18
+
+p_boro_u18 <- ggplot(boro_u18, aes(x=share, y=borough, fill=hour_group)) + 
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) + 
+  scale_y_discrete(limits = rev) + 
+  scale_fill_manual(values = pal_hours, breaks = names(pal_hours)) + #spike hours first
+  scale_x_continuous(labels = scales::percent) + 
+  labs(title = "Under-18 Victims on Public Transport, by Borough",
+       subtitle = paste0("Days with classes, 2020-2025\n",
+                         "n = ", scales::comma(sum(boro_u18$n)), " under-18 victims"),
+       x = "Share of each group's victims", y = NULL, fill = NULL) + 
+  theme(legend.position = "top", panel.grid.major.y= element_blank())
+p_boro_u18
+
+save_png(p_boro_u18, FIG_WHERE, "1_1_boroughs_under18", caption = CAP_NYPD_CAL)
 
 # ------------ W2. Precincts ------------
 
@@ -137,7 +161,84 @@ p_st
 save_png(p_st, FIG_WHERE, "3_stations", wide = TRUE, caption = CAP_NYPD_CAL)
 
 
+# ------------ W4 (P9). Subway stations per rider ------------
 
+# NYPD and MTA have no shared station code, and the names are written differently:
+# each subway complaint goes to the nearest MTA station complex (coordinates), if within 300 m
+MAX_STATION_M <- 300
+
+# Stations with fewer spike-hour victims are left out (a few victims on few riders gives a high rate by chance)
+MIN_VICTIMS <- 20
+
+complexes <- mta |>
+  filter(!is.na(latitude), !is.na(longitude)) |>
+  distinct(station_complex_id, .keep_all = TRUE) |>
+  select(station_complex_id, station_complex, latitude, longitude)
+
+sub_tr <- spike_tr |>
+  filter(prem_typ_desc == "TRANSIT - NYC SUBWAY", !is.na(latitude), !is.na(longitude),
+         !grepl("^DISTRICT", station_name))   # transit district offices are not stations
+
+# Distance (haversine, metres) from each complaint point to each station complex
+pts <- sub_tr |> distinct(latitude, longitude)
+to_rad <- pi / 180
+dlat <- outer(pts$latitude,  complexes$latitude,  "-") * to_rad
+dlon <- outer(pts$longitude, complexes$longitude, "-") * to_rad
+a <- sin(dlat / 2)^2 + outer(cos(pts$latitude * to_rad), cos(complexes$latitude * to_rad)) * sin(dlon / 2)^2
+dist_m <- 2 * 6371000 * asin(pmin(sqrt(a), 1))
+
+pts$station_complex_id <- complexes$station_complex_id[max.col(-dist_m, ties.method = "first")]
+pts$dist_m <- apply(dist_m, 1, min)
+pts$station_complex_id[pts$dist_m > MAX_STATION_M] <- NA
+cat("Points within", MAX_STATION_M, "m of an MTA station:",
+    scales::percent(mean(!is.na(pts$station_complex_id)), accuracy = 0.1), "\n")
+
+# MTA riders (paid entries) at the spike hours, on weekdays (MTA has no school calendar)
+riders <- mta |>
+  filter(hour %in% SPIKE_HOURS, wday_num <= 5) |>
+  group_by(station_complex_id) |>
+  summarise(riders = sum(riders, na.rm = TRUE), .groups = "drop")
+
+# Spike-hour victims per million riders, by level
+st_rate <- sub_tr |>
+  left_join(pts, by = c("latitude", "longitude")) |>
+  filter(!is.na(station_complex_id)) |>
+  count(station_complex_id, level) |>
+  group_by(station_complex_id) |>
+  mutate(total = sum(n)) |>
+  ungroup() |>
+  left_join(riders, by = "station_complex_id") |>
+  left_join(select(complexes, station_complex_id, station_complex), by = "station_complex_id") |>
+  filter(riders > 0) |>
+  mutate(rate       = n / riders * 1e6,
+         rate_total = total / riders * 1e6,
+         station    = sub("/.*", "", station_complex))   # "Times Sq-42 St (N,Q,R,W,S,1,2,3,7)/42 St (A,C,E)" -> first part
+
+top_rate <- st_rate |>
+  filter(total >= MIN_VICTIMS) |>
+  distinct(station_complex_id, station, total, riders, rate_total) |>
+  slice_max(rate_total, n = 10, with_ties = FALSE)
+top_rate
+
+st_rate <- st_rate |> filter(station_complex_id %in% top_rate$station_complex_id)
+
+p_rate <- ggplot(st_rate, aes(x = rate, y = reorder(station, rate_total), fill = level)) +
+  geom_col(width = 0.75, position = position_stack(reverse = TRUE)) +
+  geom_text(data = top_rate, aes(x = rate_total, y = reorder(station, rate_total),
+                                 label = scales::number(rate_total, accuracy = 0.1)),
+            inherit.aes = FALSE, hjust = -0.2, size = TEXT_SIZE, colour = TEXT_2) +
+  scale_fill_manual(values = pal_level) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Subway Stations with the Most Spike-Hour Victims per Rider",
+       subtitle = paste0("Days with classes, 2020-2025, the top 10 with at least ", MIN_VICTIMS, " victims\n",
+                         "Riders: MTA paid entries at the spike hours, weekdays"),
+       x = "Spike-hour victims per million riders", y = NULL, fill = NULL) +
+  theme(legend.position = "inside", legend.position.inside = c(1, 0), legend.justification = c(1, 0),
+        panel.grid.major.y = element_blank())
+p_rate
+
+save_png(p_rate, FIG_WHERE, "4_stations_per_rider", wide = TRUE,
+         caption = paste(CAP_NYPD_CAL, CAP_MTA, sep = "\n"))
 
 
 
