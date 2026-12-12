@@ -102,7 +102,7 @@ plot_severity <- function(severity) {
     geom_col(position = position_dodge(width = 0.8), width = 0.75) +
     scale_fill_manual(values = pal_hours) +
     scale_y_continuous(labels = scales::percent) +
-    labs(title = "Spike hours: more misdemeanors, \nfewer felonies",
+    labs(title = "Spike hours: more misdemeanors,\nfewer felonies",
          subtitle = paste0("Public transport, 2020-2025.\nSpike hours: ",
                            paste0(SPIKE_START, "-", SPIKE_END, "h", collapse = " and "), "."),
          x = NULL, y = "% of the complaints", fill = NULL) +
@@ -191,6 +191,7 @@ p_offences
 
 save_png(p_offences, FIG_LEVELS, "p7_top_offences", wide = TRUE)
 save_html(ggplotly(p_offences, tooltip = "text"), FIG_LEVELS, "p7_top_offences")
+
 
 # Possible extras:
 #   - severity in public transport vs the rest of the city
