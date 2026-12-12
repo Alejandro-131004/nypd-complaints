@@ -1,0 +1,355 @@
+% =============================================================================
+% Data Visualization 2026/27 - Project Development (PD) article - Group F
+% IEEE conference format, max 6 pages (references included in the count unless
+% the professor says otherwise).
+%
+% How this skeleton works
+%   - Each section has a blue "To write" box with the topics to cover.
+%     Write the text above or below it, then delete the box.
+%   - Set \showtopicsfalse (line ~35) to hide every box and see the real page count.
+%   - Figures are read from the project's fig/ folder (../../fig/). A figure that
+%     does not exist yet is drawn as a grey placeholder, so the file always compiles.
+%   - [TODO: ...] in red marks a number or fact that still has to be checked.
+%
+% Compile: pdflatex -> bibtex -> pdflatex -> pdflatex (or latexmk -pdf).
+% In Overleaf: upload this folder AND the figures, then fix \graphicspath.
+% =============================================================================
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{subcaption}
+\usepackage{comment}
+\usepackage{siunitx}
+\sisetup{group-separator={,}, group-minimum-digits=4}
+
+\graphicspath{{../../fig/}{../../}}
+
+% ---------- Writing aids (remove before submitting) ----------
+\newif\ifshowtopics
+\showtopicstrue            % \showtopicsfalse hides all "To write" boxes
+
+\definecolor{topicblue}{HTML}{1F4E79}
+\ifshowtopics
+  \newenvironment{topics}{\par\smallskip\color{topicblue}\footnotesize\noindent\textbf{To write:}\begin{itemize}\setlength\itemsep{0pt}\setlength\parskip{0pt}}{\end{itemize}\smallskip}
+\else
+  \excludecomment{topics}
+\fi
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+% Figure that falls back to a placeholder box when the file does not exist yet
+\newcommand{\figfile}[2]{%
+  \IfFileExists{../../fig/#1}{\includegraphics[width=#2]{#1}}{%
+    \fbox{\parbox[c][0.45#2][c]{0.95#2}{\centering\footnotesize\textcolor{gray}{Figure to do:\\\texttt{\detokenize{fig/#1}}}}}}}
+
+\begin{document}
+
+% ---------- Title ----------
+% Alternatives:
+%   "Spike Hours on New York City Public Transport: Who Becomes a Victim, When, and Where"
+%   "Not Where It Is Busy, but When It Is Anomalous: Victims on NYC Public Transport"
+\title{When the School Bell Rings:\\Spike Hours for Victims on New York City Public Transport}
+
+\author{
+\IEEEauthorblockN{Alejandro Gonçalves, Beatriz Pereira, Matilde Morais, Rafael Pacheco}
+\IEEEauthorblockA{\textit{Group F, MSc in Data Science, Data Visualization 2026/27}\\
+\textit{Faculty of Sciences, University of Porto (FCUP)}\\
+Porto, Portugal\\
+\todo{student e-mails}}
+}
+
+\maketitle
+
+% =============================================================================
+\begin{abstract}
+\begin{topics}
+  \item One sentence of context: 3,386,974 complaints reported to the NYPD (Jan 2020 to Jun 2026); readers are the Mayor and the NYPD chief.
+  \item One sentence of niche: not where crime is busiest, but \emph{when} public transport becomes anomalously risky, and for whom.
+  \item One sentence of method: hour clean-up (round times as ``unknown''), a NYC school calendar built and joined to every date, a spike-hour rule ($\geq 1.5\times$ the expected value), MTA ridership matched to stations.
+  \item \textbf{Results with numbers} (the professor asked for this): on class days about 30\% of victims at 7h and 15h are under 18, against about 5\% on weekdays without classes, in every school year; spike hours 6--9h and 13--17h; at spike hours fare evasion is 27\% of complaints vs 19\%; spike-hour victims lean away from Manhattan (39\% vs 45\%); per rider, Broadway Junction leads (22.1 victims per million riders).
+  \item One sentence of output: an interactive Shiny dashboard whose menu is the diagram of the analysis.
+\end{topics}
+\end{abstract}
+
+\begin{IEEEkeywords}
+data visualization, public transport safety, NYPD complaints, school calendar, interactive dashboard
+\end{IEEEkeywords}
+
+% =============================================================================
+\section{Introduction}
+\begin{topics}
+  \item \textbf{First paragraph = our niche} (professor's note): every group has the same 3.4M complaints; we ask who becomes a victim on public transport, at what hour and on which kind of day.
+  \item Why it matters for the Mayor and the NYPD: when to reinforce patrols, where, against which offences. Hook with the news: the NYPD transit chief says teens ride on top of trains ``before school and after school''~\cite{amny_surfing}.
+  \item The trajectory in one paragraph (the path of the project): data preparation $\rightarrow$ exploration (counts by borough and hour: unsurprising) $\rightarrow$ four hypotheses, one per member $\rightarrow$ convergence on public transport $\rightarrow$ school calendar and MTA joins $\rightarrow$ plotly $\rightarrow$ Shiny.
+  \item Contributions (bullet list, our novelty):
+  \begin{itemize}
+    \item decoding the undocumented victim code L as police officers on duty (Sec.~\ref{sec:lcode}), which opened H2;
+    \item treatment of round-time heaping in the hour of occurrence (Sec.~\ref{sec:hours});
+    \item a NYC public school calendar 2019-20 to 2025-26, built with a source for every date and joined to each complaint;
+    \item a spike-hour rule: an hour is a spike when it reaches $1.5\times$ its expected value;
+    \item NYPD complaints matched to MTA station complexes by coordinates, giving victims per rider;
+    \item a dashboard whose menu is the Sugiyama diagram of the analysis.
+  \end{itemize}
+  \item Last sentence: how the paper is organised.
+\end{topics}
+
+% =============================================================================
+\section{Data and Preparation}\label{sec:data}
+
+\subsection{The dataset}
+\begin{topics}
+  \item NYPD Complaint Data Historic~\cite{nypd_hist} (2020--2025) and Current YTD~\cite{nypd_ytd} (2026): \num{3386974} rows, 39 columns, sliced by report date (1 Jan 2020 to 30 Jun 2026).
+  \item One row is one complaint, not one victim and not one crime; reported offences only.
+  \item Report date vs occurrence date: \num{16630} rows occurred before 2020 (late reports mixed with impossible years such as 1015 or 1900).
+\end{topics}
+
+\subsection{Gaps and oddities}
+\begin{topics}
+  \item From \texttt{docs/data\_quality.txt}: literal ``(null)'' $\rightarrow$ NA; age groups outside the valid list (negative numbers, years) $\rightarrow$ NA; reported before it occurred; end before start.
+  \item Principle: \textbf{no rows removed}; each analysis filters what it needs and says so.
+\end{topics}
+
+\subsection{An undocumented victim code: L}\label{sec:lcode}
+\begin{topics}
+  \item \textbf{Ale's discovery}: the data dictionary lists victim sex as M, F, U, D (business) and E (State of New York), but \num{14771} complaints carry a code \textbf{L} that it does not explain.
+  \item The deduction, in three steps (Table~\ref{tab:vicsex}): (1) only 11.7\% of L victims have an unknown age, so they are people (D and E: 99\%); (2) their offences are unusual for ordinary victims: felony assault and offences against public administration, almost no thefts; (3) the detailed descriptions settle it: ASSAULT POLICE/PEACE OFFICER (\num{7718}), reckless endangerment, resisting arrest. L marks \textbf{police and peace officers as victims}.
+  \item Why it matters: this is where H2 (assaults on officers) came from; without decoding L those complaints would be dropped or mixed with civilians.
+  \item \todo{in which years L is used (Check 1 in R/Hypothesis\_2\_ale.R, figures l\_cases\_*.png): one sentence if the code is not used the same way every year}.
+\end{topics}
+
+\begin{table}[t]
+\centering
+\caption{Victim sex codes: what each one really means.}
+\label{tab:vicsex}
+\footnotesize
+\begin{tabular}{@{}lrrll@{}}
+\toprule
+Code & Complaints & Age unknown & Top offence & Meaning \\
+\midrule
+F & \num{1270658} & 2.0\%  & Harassment 2    & woman \\
+M & \num{1146794} & 2.9\%  & Harassment 2    & man \\
+D & \num{529374}  & 99.1\% & Petit larceny   & business \\
+E & \num{425375}  & 99.9\% & Dangerous drugs & State of NY \\
+L & \num{14771}   & 11.7\% & Felony assault  & \textbf{officer (ours)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Round hours used as ``unknown''}\label{sec:hours}
+\begin{topics}
+  \item Some exact minutes are about 100$\times$ more common than their neighbours (Table~\ref{tab:heaping}): the officer writes a conventional time when the victim does not know it. The data dictionary warns about 00:00 and 12:00; we also found 00:01 and 15:00 \todo{who found it, if you want to credit it}.
+  \item Decision: 00:00, 00:01 and 12:00 $\rightarrow$ hour unknown (NA), the row stays. Why 00:01 too: with it, subway felonies showed a false peak at midnight (6.5\% at 0h) that disappears without it.
+  \item 15:00 is also heaped (\num{63413} vs about \num{1000} around it) but was kept: \todo{say why, and show that the 15h peak survives without 15:00:00 (or how much it shrinks)}. This matters: 15h is our main peak.
+  \item Binning tested: nearest hour (15h = [14:30, 15:30[) vs the file's own hour; we kept the file's hour \todo{one sentence on why}.
+\end{topics}
+
+\begin{table}[t]
+\centering
+\caption{Complaints at exact minutes around midnight, noon and 3~pm.}
+\label{tab:heaping}
+\begin{tabular}{@{}lrlr@{}}
+\toprule
+Time & Complaints & Time & Complaints \\
+\midrule
+00:00:00 & \num{40142} & 14:59:00 & \num{753} \\
+00:01:00 & \num{23328} & 15:00:00 & \num{63413} \\
+11:59:00 & \num{764}   & 15:01:00 & \num{1132} \\
+12:00:00 & \num{76513} & 23:59:00 & \num{965} \\
+12:01:00 & \num{819}   &          &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Public transport and the school calendar}
+\begin{topics}
+  \item Public transport subset: premises of type TRANSIT (subway, \ldots) and BUS; victims with a valid age group and a known hour (\num{46025} victims, \num{3745} under 18, 2020--2025) \todo{check after the hour change}.
+  \item The school calendar~\cite{nycps_calendar}: built for 2019-20 to 2025-26 from the official NYC Public Schools calendars (news sources for 2019-20 and the COVID dates), with a source for every date.
+  \item Every date gets a kind of day: class day, holiday/recess, summer break, COVID, weekend. COVID weekends and partial-grade days left out.
+\end{topics}
+
+\subsection{MTA ridership and the station match}\label{sec:mta}
+\begin{topics}
+  \item MTA Subway Hourly Ridership~\cite{mta_2020,mta_2025}: data.ny.gov timed out (``408'') even for one month, so it was downloaded 7 days at a time, falling back to single days; aggregated to station complex $\times$ year $\times$ weekday $\times$ hour.
+  \item \textbf{Match issues} (professor's note): NYPD and MTA have no shared station code and write names differently (``125 STREET'' is two stations, in precincts 25 and 26).
+  \item Our match: each subway complaint goes to the nearest MTA station complex (haversine distance from its coordinates) if within 300~m; \todo{X\% matched, from the output of R/04\_where.R}.
+  \item Limits: riders are paid entries only (fare evaders are not counted, so rates are biased up where evasion is high); MTA has no school calendar, so weekdays stand for class days; stations with fewer than 20 victims left out.
+\end{topics}
+
+% =============================================================================
+\section{From Exploration to the Question}\label{sec:eda}
+\begin{topics}
+  \item \textbf{The trigger} (professor's note 7): it is no surprise that there are more complaints where and when there are more people (Fig.~\ref{fig:boro}: Brooklyn and Manhattan lead; rush hours lead).
+  \item \emph{However}, one pattern is not explained by volume: the share of under-18 victims on public transport jumps at 7h and 15h (Fig.~\ref{fig:p1}). \todo{exact values: about 15\% at 7h and 20\% at 15h, against 8\% over the day}.
+  \item From the anomaly to a rule: an hour is a spike when it is at least $1.5\times$ its expected value (days without classes as the expectation) $\Rightarrow$ spike hours 6--9h and 13--17h.
+  \item How the group got here: four first hypotheses (H1 night crime, H2 assaults on officers, H3 under-18 victims, H4 subway complaints) and why H3 became the thread of the paper (Sec.~\ref{sec:hyp}).
+\end{topics}
+
+\begin{figure}[t]
+\centering
+\figfile{01_exploration/boro_crime_frequency.png}{\columnwidth}
+\caption{Complaints per borough, 2020 to 2026: the starting point, and why counts alone mislead.}
+\label{fig:boro}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\figfile{04_transit/when/1_1_underage_percentage.png}{\columnwidth}
+\caption{Share of under-18 victims on public transport by hour. Shaded: spike hours.}
+\label{fig:p1}
+\end{figure}
+
+% =============================================================================
+\section{Hypotheses and Results}\label{sec:hyp}
+\begin{topics}
+  \item Rule for the whole section: every hypothesis has a criterion fixed \emph{before} running the code, a figure, and a verdict (Table~\ref{tab:hyp}).
+\end{topics}
+
+\begin{table}[t]
+\centering
+\caption{Hypotheses, criteria and verdicts.}
+\label{tab:hyp}
+\footnotesize
+\begin{tabular}{@{}p{0.34\columnwidth}p{0.36\columnwidth}p{0.16\columnwidth}@{}}
+\toprule
+Hypothesis & Criterion & Verdict \\
+\midrule
+H3: on class days the under-18 share at 7h and 15h is higher & $>1.75\times$ the share without classes, in $\geq 5$ of 6 school years & Supported (6/6) \\
+H2: assaults on officers concentrate in the same precincts & ratio $\geq 1.5$ in $\geq 5$ of 6 years & Supported (5, 6, 84) \\
+H4: the subway rise comes from fare evasion and transit rules & $>50\%$ of the rise & Supported (63\%) \\
+H1: night crime in the Bronx & night share $>50\%$ in $\geq 5$ of 6 years & Refuted (0/6) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{When: class days (main hypothesis)}
+\begin{topics}
+  \item Fig.~\ref{fig:p3}: about 30\% of victims at 7h and 15h are under 18 on class days, about 5\% on weekdays without classes; the lowest ratio is about 3$\times$, above the 1.75$\times$ threshold (stricter than the 1.5$\times$ suggested for H2).
+  \item Caveat: 2019-20 and 2025-26 are partial school years with few victims without classes.
+  \item Not only an under-18 issue: for all ages, the 13--17h peak stays anomalous on class days; the morning peak gets close to days without classes. \todo{one sentence with numbers from R/04\_when.R}.
+\end{topics}
+
+\begin{figure}[t]
+\centering
+\figfile{02_exploration/02_rafa/hypothesis_revisited/criterion_per_school_year.png}{\columnwidth}
+\caption{Under-18 share at 7h and 15h per school year, with and without classes.}
+\label{fig:p3}
+\end{figure}
+
+\subsection{What: the offences behind the spikes}
+\begin{topics}
+  \item Fig.~\ref{fig:what}a: spike hours bring more misdemeanors and fewer felonies.
+  \item Fig.~\ref{fig:what}b: fare evasion is 27\% of spike-hour complaints vs 19\% at other hours.
+  \item Caveat: fare-evasion complaints also measure police checks, not only evasion; summonses rose 80\% in early 2023 during a crackdown~\cite{amny_fare}.
+\end{topics}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.36\columnwidth}\centering\figfile{04_transit/offence_level/p6_severity_spike_hours.png}{\linewidth}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.62\columnwidth}\centering\figfile{04_transit/offence_level/p7_1_top_offences_all.png}{\linewidth}\caption{}\end{subfigure}
+\caption{Spike hours vs other hours: (a) severity, (b) the most common offences.}
+\label{fig:what}
+\end{figure}
+
+\subsection{Where: boroughs, precincts and stations}
+\begin{topics}
+  \item Fig.~\ref{fig:where}a: Manhattan has 39\% of spike-hour victims vs 45\% of the others; under 18 (P5), the problem leans towards Brooklyn and Queens.
+  \item By counts, busy hubs lead (42 St-Grand Central, Times Sq): unsurprising, again, because that is where riders are.
+  \item \emph{However}, per rider (Fig.~\ref{fig:where}b) the ranking changes: Broadway Junction leads with 22.1 spike-hour victims per million riders, then Franklin St (12.5) and 149 St-Grand Concourse (11.2).
+  \item Precincts (P10): one sentence, figure only in the dashboard.
+\end{topics}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.36\columnwidth}\centering\figfile{04_transit/where/1_boroughs.png}{\linewidth}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.62\columnwidth}\centering\figfile{04_transit/where/4_stations_per_rider.png}{\linewidth}\caption{}\end{subfigure}
+\caption{(a) Victims by borough, spike vs other hours. (b) Stations with the most spike-hour victims per million riders.}
+\label{fig:where}
+\end{figure}
+
+\subsection{Supporting hypotheses}
+\begin{topics}
+  \item H2 (made possible by the L code, Sec.~\ref{sec:lcode}): 3 of 67 precincts (5, 6, 84) hold 8.1\% of assaults on officers but only 3.1\% of complaints, about 2.6$\times$ more concentrated than their volume.
+  \item H4: 63\% of the subway rise since 2020 comes from fare evasion and transit rules (17 complaints in 2020 to \num{16934} in 2025); ranking stations by totals misses 5 of the 15 with the most felonies (2024--2025), never the same ones each year.
+\end{topics}
+
+\subsection{What we discarded, and why}
+\begin{topics}
+  \item H1 (refuted): the night share in the Bronx never reached 50\% (felony assault 33.5--38.5\%, grand larceny 22.7--25.8\%); H1.2 (petit larceny in the afternoon) also refuted.
+  \item The original H1 could not be contradicted by any figure: reformulated with a borough, a window, an offence and a threshold.
+  \item Adults using children: the data does not record whether an adult directed a suspect (481 of \num{73125} drug-complaint suspects with a known age were under 18).
+  \item H3: ``commute'' and ``after-school time'' are interpretations the data never records; the residence part was dropped after the feedback.
+\end{topics}
+
+% =============================================================================
+\section{On the Map}\label{sec:map}
+\begin{topics}
+  \item \textbf{Complaint density map on a real map of New York} (professor's note 3): spike-hour victims around subway stations, with the per-rider stations highlighted.
+  \item Built with plotly (course tools) on an OpenStreetMap basemap; position for place, colour for the rate (no area encoding: lie factor).
+  \item What it shows that the bar charts cannot: clusters along lines and around hubs, and how per-rider stations sit outside Midtown.
+\end{topics}
+
+\begin{figure}[t]
+\centering
+\figfile{04_transit/where/5_density_map.png}{\columnwidth}
+\caption{Spike-hour victims on public transport, days with classes, 2020--2025. \todo{figure to make}}
+\label{fig:map}
+\end{figure}
+
+% =============================================================================
+\section{Interactive Figures}\label{sec:interactive}
+\begin{topics}
+  \item One sentence per figure on what the interaction adds:
+  \begin{itemize}
+    \item H2 heatmap: hover gives the assaults and complaints behind each ratio (many cases or just a few).
+    \item H3 kinds of day: legend click hides a setting; hover gives counts and shares.
+    \item H4 ranking: hover gives both ranks; monthly chart: range slider to Oct 2023 (111 to 521 fare-evasion and transit-rule complaints while felonies stay flat).
+    \item P1, P6, P4: a click opens the next figure filtered (used in the dashboard).
+  \end{itemize}
+\end{topics}
+
+% =============================================================================
+\section{Dashboard}\label{sec:dashboard}
+\begin{topics}
+  \item \textbf{Short} (professor's note 6): one paragraph and one figure.
+  \item The menu is the Sugiyama diagram of the analysis (Fig.~\ref{fig:dash}): data $\rightarrow$ by hour / offence / borough / station $\rightarrow$ plots $\rightarrow$ app.
+  \item Clicks between plots: P1 hour $\rightarrow$ P2; P6 level $\rightarrow$ P7; P4 borough $\rightarrow$ P10; P8 $\rightarrow$ P9. The spike hours found in P1 feed P4, P6 and P9.
+  \item Controls: P3 (under 18 / all ages / no person as victim), P5 (kind of day), P7 (who).
+\end{topics}
+
+\begin{figure}[t]
+\centering
+\IfFileExists{../../sugiyama_plan.jpeg}{\includegraphics[width=0.75\columnwidth]{sugiyama_plan.jpeg}}{\fbox{Dashboard screenshot to do}}
+\caption{The dashboard's menu: the analysis as a layered (Sugiyama) diagram. \todo{replace with a screenshot of the app}}
+\label{fig:dash}
+\end{figure}
+
+% =============================================================================
+\section{Discussion}\label{sec:discussion}
+\begin{topics}
+  \item Decisions the results support: reinforce the network at 7h and 15h on class days; give weight to Brooklyn and Queens, not only Manhattan; place violent-crime patrols by felonies and per rider, not by total complaints; redo the station ranking every year.
+  \item Limitations: complaints are not victims nor crimes; heaping at 15:00; fare-evasion counts depend on enforcement; MTA riders exclude evaders and have no school calendar; the 300~m match radius; COVID years.
+\end{topics}
+
+% =============================================================================
+\section{Conclusion}\label{sec:conclusion}
+\begin{topics}
+  \item Answer the niche question in three sentences, with the main numbers.
+  \item Future work: the 1--6am weekend peak for all ages; buses; rates per resident.
+\end{topics}
+
+% =============================================================================
+\section*{Tools and Use of AI}
+\begin{topics}
+  \item Tools: R~\cite{r}, dplyr~\cite{dplyr}, ggplot2~\cite{ggplot2}, plotly~\cite{plotly}, Shiny~\cite{shiny}. Say what we added to existing code.
+  \item AI: what it was used for (as declared weekly).
+\end{topics}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
