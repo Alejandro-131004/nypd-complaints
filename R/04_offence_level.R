@@ -196,8 +196,3 @@ p_offences_all <- plot_offences(offences_all,
 p_offences_all
 save_png(p_offences_all, FIG_LEVELS, "p7_1_top_offences_all", wide = TRUE)
 save_html(ggplotly(p_offences_all, tooltip = "text"), FIG_LEVELS, "p7_1_top_offences_all")
-
-
-# Possible extras:
-#   - repeat P6 or P7 only for underage victims or only for school days, to link with 04_when.R
-
