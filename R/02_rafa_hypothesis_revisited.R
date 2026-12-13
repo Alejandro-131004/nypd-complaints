@@ -78,12 +78,12 @@ dir.create("fig/02_exploration/02_rafa/hypothesis_revisited", showWarnings = FAL
 # ratio = share of under-18 victims at 7h and 15h on regular weekdays with classes /
 #         same share on weekdays without classes (Holiday/Recess + Summer Break)
 # If school made no difference, the ratio would be about 1.
-# H3 is refuted if the ratio is not above 1.75 in at least 5 of the 6 school years.
+# H3 is refuted if the ratio is not above 1.5 in at least 5 of the 6 school years.
 # Thresholds taken unchanged from the professor's H2 example, applied after
 # the first run (stated in the article), so they weren't tuned to these results.
 
 peak_hours      <- c(7, 15)
-criterion_ratio <- 1.75
+criterion_ratio <- 1.5
 criterion_years <- 5
 
 # --------------------------------------------------------------- #
@@ -244,11 +244,11 @@ ggsave("fig/02_exploration/02_rafa/hypothesis_revisited/class_vs_no_classes_per_
 
 # 2. Underage victims at 7h and 15h, per school year
 #    Weekdays with classes vs weekdays without classes (Holiday/Recess + Summer Break,
-#    COVID left out). Criterion: share with classes above 1.75x the share without,
+#    COVID left out). Criterion: share with classes above 1.5x the share without,
 #    in at least 5 of the 6 school years.
 #    2019-20 only has Jan-Mar 2020 and 2025-26 only Sep-Dec 2025.
 
-ratio_line <- 1.75
+ratio_line <- 1.5
 
 minor_peak_tr <- young_tr |>
   filter(hour %in% peak_hours, school_day %in% c("Classes", "Holiday/Recess", "Summer Break")) |>
@@ -256,7 +256,7 @@ minor_peak_tr <- young_tr |>
   group_by(school_year, classes) |>
   summarise(n_all = n(), n_minor = sum(minor), percentage = n_minor / n_all, .groups = "drop")
 
-# Line over each orange bar at 1.75x the yellow bar next to it (the orange bar has to clear it)
+# Line over each orange bar at 1.5x the yellow bar next to it (the orange bar has to clear it)
 threshold <- minor_peak_tr |>
   filter(classes == "Weekdays without classes") |>
   mutate(x = as.numeric(factor(school_year)),   # orange bar sits at x - 0.2

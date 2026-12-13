@@ -39,6 +39,7 @@
 #   pal_hours   Spike hours / Other hours
 #   pal_classes Classes / No classes
 #   pal_minor   Under 18 / 18 and over
+#   pal_place   Public transport / All complaints (P11)
 #   pal_day     the 5 kinds of day (interactive only)
 #   pal_age     the 5 age groups (interactive only)
 #   scale_fill_count    the fill for every heatmap
@@ -250,6 +251,7 @@ TEXT_2      <- "#595959"   # subtitles and captions
 pal_hours   <- c("Spike hours" = ORANGE, "Other hours" = NAVY)
 pal_classes <- c("Classes"     = ORANGE, "No classes"  = NAVY)
 pal_minor   <- c("Under 18"    = ORANGE, "18 and over" = NAVY)
+pal_place   <- c("Public transport" = ORANGE, "All complaints" = NAVY)   # P11
 
 # Interactive 1
 pal_day <- c("Classes"        = ORANGE,
@@ -361,6 +363,10 @@ save_html <- function(p, folder, name, caption = CAP_NYPD) {
 
 # --------- Spike Hours ---------- #
 
+# Spike windows: the peaks (7h, 15h) that pass the 1.5x rule (PEAK_RATIO, below), extended along
+# the steep climb and fall around them (hours reached with a change of at least 2 points, a step
+# set after seeing the curve). 13h fails the 1.5x rule but starts the afternoon climb.
+# Checks: R/04_when_extras.R; numbers without 13h: R/04_sensitivity_13h.R (both with Claude's aid)
 SPIKE_START <- c(6, 13)
 SPIKE_END   <- c(9, 17)
 SPIKE_HOURS <- c(SPIKE_START[1]:SPIKE_END[1], SPIKE_START[2]:SPIKE_END[2])

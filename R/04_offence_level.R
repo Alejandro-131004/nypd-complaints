@@ -89,7 +89,8 @@ plot_severity <- function(severity) {
     scale_fill_manual(values = pal_hours) +
     scale_y_continuous(labels = scales::percent) +
     labs(title = "Spike hours: more misdemeanors,\nfewer felonies",
-         subtitle = paste0("Victims on public transport, 2020-2025.\nSpike hours: "),
+         subtitle = paste0("Victims on public transport, all days, 2020-2025.\nSpike hours: ",
+                           paste0(SPIKE_START, "-", SPIKE_END, "h", collapse = " and "), "."),
          x = NULL, y = "% of the complaints", fill = NULL) +
     theme(legend.position = c(1,1), legend.justification = c(1,1),legend.key.size = unit(0.35, "cm"), plot.title.position = "plot")
 }
