@@ -761,6 +761,66 @@ p9 <- station_plot(st_riders,
                           "Riders: MTA paid entries at the spike hours, weekdays. Above the line: more victims than its share of riders"),
                    "Share of the riders at the spike hours", "Share of the spike-hour victims")
 
+# ------------ P8 and P9, previous view: the top stations as bars, by level (04_where.R, W3 and W4) ------------
+
+# app: an option on P8 and P9, the N_STATIONS stations with the most spike-hour victims (P8)
+# or the most per million riders (P9), each bar split by level. The total sits right of its bar
+# (ggplotly ignores hjust, so the label is moved by hand).
+station_bars <- function(d, totals, title, subtitle, x_lab, digits = 0) {
+  gap <- max(totals$total) * 0.08
+  ggplot(d, aes(x = n, y = reorder(place, total), fill = level, text = hover)) +
+    geom_col(width = 0.75, position = position_stack(reverse = TRUE)) +
+    geom_text(data = totals, aes(x = total + gap, y = reorder(place, total),
+                                 label = scales::number(total, accuracy = 10^-digits)),
+              inherit.aes = FALSE, size = TEXT_SIZE, colour = TEXT_2) +
+    scale_fill_manual(values = pal_level) +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.15))) +
+    labs(title = title, subtitle = subtitle, x = x_lab, y = NULL, fill = NULL) +
+    theme(legend.position = "top", panel.grid.major.y = element_blank())
+}
+
+# P8 bars: spike-hour victims per station (NYPD name, precinct in brackets)
+st_counts <- spike_tr |>
+  filter(prem_typ_desc == "TRANSIT - NYC SUBWAY", !is.na(station_name),
+         !grepl("^DISTRICT", station_name)) |>
+  mutate(place = paste0(tools::toTitleCase(tolower(station_name)), " (", addr_pct_cd, ")")) |>
+  count(place, level) |>
+  group_by(place) |> mutate(total = sum(n)) |> ungroup()
+top_counts <- st_counts |> distinct(place, total) |> slice_max(total, n = N_STATIONS, with_ties = FALSE)
+st_counts  <- st_counts |> filter(place %in% top_counts$place) |>
+  mutate(hover = paste0(place, ", ", level, ": ", n, " victims (", total, " in all)"))
+
+p8_bars <- station_bars(st_counts, top_counts,
+                        "Subway Stations with the Most Spike-Hour Victims",
+                        paste0("Days with classes, 2020-2025, the top ", N_STATIONS, " (precinct in brackets)"),
+                        "Spike-hour victims")
+
+# P9 bars: spike-hour victims per million riders, stations with at least MIN_VICTIMS victims
+st_rate <- sub_tr |>
+  left_join(pts, by = c("latitude", "longitude")) |>
+  filter(!is.na(station_complex_id)) |>
+  count(station_complex_id, level) |>
+  group_by(station_complex_id) |> mutate(victims = sum(n)) |> ungroup() |>
+  left_join(riders, by = "station_complex_id") |>
+  left_join(select(complexes, station_complex_id, station_complex), by = "station_complex_id") |>
+  filter(riders > 0, victims >= MIN_VICTIMS) |>
+  mutate(place = sub("/.*", "", station_complex),
+         rate  = n / riders * 1e6,
+         total = victims / riders * 1e6)
+top_rate <- st_rate |> distinct(station_complex_id, place, total) |>
+  slice_max(total, n = N_STATIONS, with_ties = FALSE)
+st_rate  <- st_rate |> filter(station_complex_id %in% top_rate$station_complex_id) |>
+  mutate(hover = paste0(place, ", ", level, ": ", scales::number(rate, accuracy = 0.1),
+                        " per million riders (", n, " victims)\n",
+                        scales::number(total, accuracy = 0.1), " in all, ", victims, " victims, ",
+                        scales::comma(riders), " riders"))
+
+p9_bars <- station_bars(st_rate |> mutate(n = rate), top_rate,
+                        "Subway Stations with the Most Spike-Hour Victims per Rider",
+                        paste0("Days with classes, 2020-2025, the top ", N_STATIONS, " with at least ", MIN_VICTIMS,
+                               " victims. Riders: MTA paid entries at the spike hours, weekdays"),
+                        "Spike-hour victims per million riders", digits = 1)
+
 # ------------ P11. All complaints vs public transport, by hour (04_when_extras.R) ------------
 
 hours <- bind_rows(
@@ -1276,8 +1336,10 @@ PAGES <- list(
                     "and at the spike hours, ", SPIKE_TEXT, " (y), on days with classes. Above the dashed line: more than ",
                     "its usual share at the spike hours. Only the ", N_STATIONS, " stations furthest above the line are shown, ",
                     "among those with at least ", MIN_VICTIMS, " spike-hour victims (fewer are too few to judge). ",
-                    "Hover for the numbers."),
-             CAP_NYPD_CAL),
+                    "Hover for the numbers. Counts: the ", N_STATIONS, " stations with the most spike-hour victims, by level."),
+             CAP_NYPD_CAL,
+             radioButtons("p8_view", NULL, inline = TRUE,
+                          c("vs other hours" = "scatter", "Counts" = "bars"))),
   P9  = list("Which stations have more victims than their riders explain?",
              plotlyOutput("p9", height = PLOT_H),
              paste0("Each point is an MTA station complex: its share of the riders (MTA paid entries) at the spike hours (",
@@ -1285,8 +1347,10 @@ PAGES <- list(
                     "Each complaint goes to the nearest station within 300 m. Above the dashed line: more victims than ",
                     "its share of riders. Only the ", N_STATIONS, " stations furthest above the line are shown, the most ",
                     "victims per rider, among those with at least ", MIN_VICTIMS, " victims (fewer are too few to judge). ",
-                    "Hover for the rate."),
-             paste(CAP_NYPD_CAL, CAP_MTA, sep = "\n"))
+                    "Hover for the rate. Per million riders: the ", N_STATIONS, " highest rates, by level."),
+             paste(CAP_NYPD_CAL, CAP_MTA, sep = "\n"),
+             radioButtons("p9_view", NULL, inline = TRUE,
+                          c("vs riders" = "scatter", "Per million riders" = "bars")))
 )
 
 plot_page <- function(id) {
@@ -1448,8 +1512,9 @@ server <- function(input, output, session) {
   output$p14 <- renderPlotly(to_plotly(p14) |> plotly::style(cliponaxis = FALSE))
   output$p10 <- renderPlotly(to_plotly(plot_p10(borough_pick())) |> plotly::style(cliponaxis = FALSE))
 
-  output$p8 <- renderPlotly(labels_right(to_plotly(p8)))
-  output$p9 <- renderPlotly(labels_right(to_plotly(p9)))
+  # app: the scatter against what is expected, or the previous view, the top stations as bars by level
+  output$p8 <- renderPlotly(if (identical(input$p8_view, "bars")) to_plotly(p8_bars) else labels_right(to_plotly(p8)))
+  output$p9 <- renderPlotly(if (identical(input$p9_view, "bars")) to_plotly(p9_bars) else labels_right(to_plotly(p9)))
 
   # The plots that are clicked are drawn at the start, even on a hidden page:
   # plotly only sends clicks from a plot that is already drawn (otherwise it warns)
