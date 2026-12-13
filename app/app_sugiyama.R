@@ -1158,23 +1158,27 @@ start_card <- function(first, region, question, plots) {
 
 home <- tabPanelBody("home",
   div(class = "page-head",
-      div(div(class = "crumb", "START"), h3("When, what and where: victims on NYC public transport")),
+      div(div(class = "crumb", "START"), h3("Victims on the NYC subway and buses, 2020-2025")),
       div(class = "pager", tags$button(class = "btn btn-primary btn-sm", onclick = go_js("P11"),
                                         paste("Start:", node_name("P11"), "→")))),
   p(class = "lead",
-    "We follow the complaints with a victim on the subway and buses, from 2020 to 2025. ",
-    "P11 and P12 show the crowd first: complaints and subway riders by hour. ",
-    "Then P1 and P3 find two spike hours a day, ", strong(SPIKE_TEXT, .noWS = "after"), ", and every plot after them ",
-    "asks what happens in them: on which days, which offences, and where."),
+    "This app looks at the NYPD complaints with a victim on the subway and buses, from 2020 to 2025. ",
+    "P11 and P12 compare them, hour by hour, with all the complaints in the city and with subway ridership. ",
+    "P1 and P3 then show two times of day when the victims are unusually young, ",
+    strong(SPIKE_TEXT, .noWS = "after"), ". We call them the spike hours. ",
+    "The other plots look at those hours in more detail: the weekdays (P2), the offences (P6, P7), ",
+    "the boroughs and precincts (P4, P10) and the subway stations (P8, P9)."),
   p(class = "lead",
-    "The menu on the left is our plan. Each \"by\" box points to the region of plots that goes deeper into it, ",
-    "and each arrow between two plots is a click: clicking a plot opens the one it leads to, filtered by what you clicked."),
+    "The diagram on the left is the plan of the app. Click any box in it to open that page. ",
+    "Each \"by\" box leads to the plots that split the complaints that way. ",
+    "An arrow from one plot to another means that clicking the first opens the second, filtered by what you clicked. ",
+    "For example, clicking an hour in P1 opens P2 for that hour."),
   div(class = "start",
-      start_card("P11", "WHEN · BY HOUR", "At what hours are victims unusually young, and does it follow the school calendar?",
+      start_card("P11", "BY HOUR", "At what hours are the victims unusually young? Does it follow the school calendar?",
                  "P11, P12, P1 → P2, P3 → P5"),
-      start_card("P6", "WHAT · BY OFFENCE", "Which offences are behind the spikes?", "P6 → P7"),
-      start_card("P4", "WHERE · BY BOROUGH", "Where are the spike-hour victims?", "P4 → P10"),
-      start_card("P8", "STATIONS · BY STATION", "Which subway stations?", "P8 → P9"))
+      start_card("P6", "BY OFFENCE", "Which offences happen at the spike hours?", "P6 → P7"),
+      start_card("P4", "BY BOROUGH", "In which boroughs and precincts are the spike-hour victims?", "P4 → P10"),
+      start_card("P8", "BY STATION", "Which subway stations have the most spike-hour victims?", "P8 → P9"))
 )
 
 ui <- fluidPage(
