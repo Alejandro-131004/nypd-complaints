@@ -8,15 +8,16 @@
 #     P3 shows under 18, all ages, or all ages + no person as victim (a choice in P3: 04_when.R 2, 2.2, 4)
 #       P6 -> P7   click a level in P6: P7 opens with its offences    (04_offence_level.R)
 #       P4 -> P10  click a borough in P4: P10 opens with its precincts (04_where.R)
-#       P3 -> P5
+#       P3 -> P5, P4 -> P5   P5 is P4 for the under-18 victims (the age of P3): half "when", half "where"
 #       P8 -> P9   P9: spike-hour victims per million MTA riders, by station (04_where.R, W4)
+#     P13: density map of the spike-hour complaints and the MTA riders (04_density_map.R), bottom of "where";
+#          choices: under 18 or all complaints, and subway, bus or all public transport
 #     P1 -> P4, P6, P9: these plots use the spike hours found in P1 (SPIKE_START, SPIKE_END)
 #   - P11 and P12 open the story with the crowd (04_when_extras.R, with Claude's aid): complaints by hour,
 #     public transport vs the whole city, and subway riders vs victims by hour (MTA)
-#   - P3 also shows under-18 victims per day, and all ages weighted (04_when.R, 1.1 of
-#     02_rafa_hypothesis_revisited.R and 2.2.1); P6 also shows each level across the day
+#   - P3 also shows all ages weighted (04_when.R, 2.2.1); P6 also shows each level across the day
 #   - each "by" box points to the region of plots that goes deeper into it:
-#       by hour -> P1, P2, P3, P5    by borough -> P4, P10
+#       by time -> P1, P2, P3, P5    by borough -> P4, P5, P10, P13
 #       by offence -> P6, P7         by station -> P8, P9
 #   - a data box opens what it is and which plots use it; "Shiny app" opens the start page
 #
@@ -304,34 +305,6 @@ everyone_days_plt <- ggplot(everyone_days, aes(x = hour, y = percentage, colour 
                       scales::comma(sum(everyone_days$n)), " complaints)</sup>"),
        x = "Time of Day", y = "Percentage of Complaints (mean of groups)", colour = "Kind of day")
 
-# ------------ P3, under 18 per day (02_rafa_hypothesis_revisited.R, 1.1) ------------
-
-# app: the counts behind the shares: under-18 victims per day of each kind, at each hour
-# (each kind of day has a different number of days, so counts are divided by them)
-minor_per_day <- young_tr |>
-  filter(school_day %in% names(pal_day), minor) |>
-  count(school_day, hour, name = "n_minor") |>
-  left_join(n_days, by = "school_day") |>
-  mutate(per_day = n_minor / n_days,
-         per_day_txt = scales::number(per_day, accuracy = 0.01),
-         school_day = factor(school_day, levels = names(pal_day)))
-
-minor_per_day_plt <- ggplot(minor_per_day, aes(x = hour, y = per_day, colour = school_day,
-                                               group = school_day, victims_per_day = per_day_txt,
-                                               n = n_minor)) +
-  annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
-           ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
-  geom_line() +
-  geom_point() +
-  scale_colour_manual(values = pal_day, breaks = names(pal_day)) +
-  scale_x_hours +
-  scale_y_continuous(limits = c(0, NA)) +
-  labs(title = paste0("Underage Victims per Day on Public Transport, by Kind of Day",
-                      "<br><sup>(average per day of each kind, 2020-2025, n = ",
-                      scales::comma(sum(minor_per_day$n_minor)), " underage victims)</sup>"),
-       x = "Time of Day", y = "Underage Victims per Day", colour = "Kind of day")
-
-
 # ------------ P3, all ages weighted (04_when.R, 2.2.1) ------------
 
 # 2.2.1. Same as 2.2, but weighted: each age group counts as much as its proportion
@@ -374,10 +347,10 @@ weighted_days_plt <- ggplot(weighted_days, aes(x = hour, y = percentage, colour 
        x = "Time of Day", y = "Percentage of Victims (weighted age groups)", colour = "Kind of day")
 
 
-# The choices of P3 (app: the plots of 04_when.R 2, 2.2, 2.2.1 and 4, and the per-day plot)
-P3_CHOICES <- c("Under 18" = "minor", "Under 18, per day" = "per_day", "All ages" = "all",
+# The choices of P3 (app: the plots of 04_when.R 2, 2.2, 2.2.1 and 4)
+P3_CHOICES <- c("Under 18" = "minor", "All ages" = "all",
                 "All ages, weighted" = "weighted", "All ages + no person as victim" = "everyone")
-p3_plots <- list(minor = minor_days_plt, per_day = minor_per_day_plt, all = all_days_plt,
+p3_plots <- list(minor = minor_days_plt, all = all_days_plt,
                  weighted = weighted_days_plt, everyone = everyone_days_plt)
 
 
@@ -796,26 +769,118 @@ p12 <- p_crowd + aes(group = group, text = paste0(group, ", ", hour, "h: ",
                                                   scales::percent(share, accuracy = 0.1), " (n = ", scales::comma(n), ")"))
 
 
+# ------------ P13. Density map (04_density_map.R) ------------
+
+# Default location in front of the precinct 115 station house, not a real place
+# (docs/data_quality.txt, section 10)
+DEFAULT_LAT <- 40.75657
+DEFAULT_LON <- -73.87593
+
+# Complaints at the spike hours of class days, with real coordinates
+# (no NA, no 0,0 placeholder, no default point).
+# Every complaint is kept, also those with no age:
+# fare evasion is almost always "UNKNOWN" age, because its victim is not a person
+map_tr <- nypd_tr |>
+  filter(hour_group == "Spike hours", classes == "Classes",
+         !is.na(latitude), !is.na(longitude), latitude != 0,
+         !(round(latitude, 5) == DEFAULT_LAT & round(longitude, 5) == DEFAULT_LON))
+
+# app: MTA riders at the spike hours on weekdays, per station complex (riders and complexes of P9)
+map_riders <- riders |>
+  inner_join(complexes, by = "station_complex_id") |>
+  filter(riders > 0) |>
+  mutate(station = sub("/.*", "", station_complex))
+
+# One hue each, from transparent (none) to dark (most), visible from low densities.
+# list(), not c(): c() would turn the stops into text and the map refuses them
+density_scale <- list(list(0,    "rgba(232, 121, 47, 0)"),
+                      list(0.05, "rgba(232, 121, 47, 0.35)"),
+                      list(0.4,  ORANGE),
+                      list(1,    ORANGE_TEXT))
+riders_scale  <- list(list(0,    "rgba(46, 117, 182, 0)"),
+                      list(0.05, "rgba(46, 117, 182, 0.25)"),
+                      list(0.5,  "rgba(46, 117, 182, 0.5)"),
+                      list(1,    "rgba(27, 42, 74, 0.7)"))
+
+# Street map: Esri's light grey tiles, which need no API key
+base_style <- list(
+  version = 8,
+  sources = list(esri = list(
+    type = "raster", tileSize = 256,
+    tiles = list("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"),
+    attribution = "Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
+  )),
+  layers = list(list(id = "esri", type = "raster", source = "esri"))
+)
+
+# Where each complaint happened: the riders are subway riders only (MTA has no bus counts here),
+# so only the subway complaints compare fairly with them
+map_tr$place <- ifelse(map_tr$prem_typ_desc == "TRANSIT - NYC SUBWAY", "subway",
+                       ifelse(grepl("^BUS ", map_tr$prem_typ_desc), "bus", "other"))
+
+# who: "minor" (under-18 victims) or "all" (every complaint, with fare evasion)
+# place: "subway", "bus" (on a bus, at a stop or a terminal) or "all" (all public transport)
+plot_p13 <- function(who, place) {
+  d <- if (who == "minor") map_tr |> filter(vic_age_group == "<18") else map_tr
+  if (place != "all") d <- d |> filter(place == !!place)
+  who_text <- paste0(if (who == "minor") "Under-18 victims" else "All complaints, with fare evasion",
+                     ", ", c(subway = "subway", bus = "bus", all = "all public transport")[[place]])
+  # each complaint weighs 1/zmax: a spot turns dark from about 6 under-18 victims,
+  # or 40 complaints (there are about 14 times more complaints than under-18 victims)
+  zmax <- if (who == "minor") 6 else 40
+
+  plot_ly() |>
+    # riders first, so the complaints are drawn on top
+    add_trace(data = map_riders, type = "densitymapbox", lat = ~latitude, lon = ~longitude,
+              z = ~riders, zmin = 0, zmax = quantile(map_riders$riders, 0.9), radius = 20,
+              colorscale = riders_scale, showscale = FALSE, hoverinfo = "skip",
+              name = "MTA riders", legendgroup = "riders", showlegend = TRUE) |>
+    # the stations, to hover them (they go on and off with the riders)
+    add_trace(data = map_riders, type = "scattermapbox", mode = "markers",
+              lat = ~latitude, lon = ~longitude,
+              marker = list(size = 5, color = NAVY, opacity = 0.6),
+              text = ~paste0(station, "<br>", scales::comma(riders), " riders at the spike hours (weekdays)"),
+              hoverinfo = "text", name = "Stations", legendgroup = "riders", showlegend = FALSE) |>
+    add_trace(data = d, type = "densitymapbox", lat = ~latitude, lon = ~longitude,
+              z = rep(1, nrow(d)), zmin = 0, zmax = zmax, radius = 12,
+              colorscale = density_scale, showscale = FALSE, hoverinfo = "skip",
+              name = who_text, showlegend = TRUE) |>
+    layout(
+      title = list(text = paste0("Complaints and Subway Riders at Spike Hours, Class Days",
+                                 "<br><sup>(", who_text, ", 2020-2025, n = ", scales::comma(nrow(d)), ")</sup>"),
+                   x = 0.02, xref = "container", xanchor = "left"),
+      mapbox = list(style = base_style, center = list(lat = 40.72, lon = -73.93), zoom = 9.8),
+      legend = list(x = 0.01, y = 0.98, bgcolor = "rgba(255, 255, 255, 0.85)"),
+      margin = list(t = 70, l = 10, r = 10, b = 10)
+    ) |>
+    config(displaylogo = FALSE)
+}
+
+
 # ------------ The diagram (menu) ------------
 
 # Every box of sugiyama_plan.jpeg, by layer (x, y: its centre)
 NODES <- data.frame(
   id    = c("cal", "nypd", "mta", "join",
             "hour", "borough", "offence", "station",
-            "P3", "P1", "P5", "P2", "P4", "P10", "P6", "P7", "P8", "P9", "P11", "P12", "app"),
+            "P3", "P1", "P5", "P2", "P4", "P10", "P6", "P7", "P8", "P9", "P11", "P12", "P13", "app"),
   label = c("school calendar", "nypd.rds", "MTA ridership", "clean + join",
-            "by hour", "by borough", "by offence", "by station",
-            "P3", "P1", "P5", "P2", "P4", "P10", "P6", "P7", "P8", "P9", "P11", "P12", "Shiny app"),
+            "by time", "by borough", "by offence", "by station",
+            "P3", "P1", "P5", "P2", "P4", "P10", "P6", "P7", "P8", "P9", "P11", "P12", "P13", "Shiny app"),
   sub   = c("", "", "", "",
-            "weekday, class day", "5 boroughs", "and severity", "and precinct",
+            "hour, weekday, class day", "5 boroughs", "and severity", "and precinct",
             "class days", "hourly share", "u18 boroughs", "hour×weekday", "boroughs", "precincts",
-            "severity", "top offences", "stations", "per rider", "vs all crime", "MTA riders", ""),
-  kind  = c(rep("data", 8), rep("plot", 12), "app"),
-  # P11 and P12 sit in the free row of the "when" region (y = 396)
-  x     = c(70, 190, 310, 190,  76, 184, 256, 328,  40, 112, 40, 112, 184, 184, 256, 256, 328, 328, 40, 112, 190),
-  y     = c(22, 22, 22, 68,  124, 124, 124, 124,  208, 208, 302, 302, 302, 396, 302, 396, 302, 396, 396, 396, 480),
-  w     = c(104, 104, 104, 110,  136, 66, 66, 66,  rep(60, 12), 120),
-  h     = c(28, 28, 28, 28,  38, 38, 38, 38,  rep(46, 12), 32)
+            "severity", "top offences", "stations", "per rider", "vs all crime", "MTA riders", "density map", ""),
+  kind  = c(rep("data", 8), rep("plot", 13), "app"),
+  # Rows of plots at y = 218, 312, 406, 500. P1's arrows to P4, P6 and P9 run along y = 181, above P3.
+  # P5 sits on the line between "when" and "where" (x = 148): it comes from P3 (age) and P4 (boroughs).
+  # P11 and P12 sit in the free row of the "when" region; P13 at the bottom of "where"
+  x     = c(70, 190, 310, 190,  76, 184, 256, 328,
+            112, 40, 148, 40, 184, 184, 256, 256, 328, 328, 40, 112, 184, 190),
+  y     = c(22, 22, 22, 68,  124, 124, 124, 124,
+            218, 218, 312, 312, 218, 406, 312, 406, 312, 406, 406, 406, 500, 582),
+  w     = c(104, 104, 104, 110,  136, 66, 66, 66,  rep(60, 13), 120),
+  h     = c(28, 28, 28, 28,  38, 38, 38, 38,  rep(46, 13), 32)
 )
 PLOT_IDS <- NODES$id[NODES$kind %in% c("plot", "todo")]
 
@@ -824,32 +889,35 @@ REGIONS <- data.frame(
   id    = c("r_hour", "r_borough", "r_offence", "r_station"),
   by    = c("hour", "borough", "offence", "station"),
   label = c("when", "where", "what", "stations"),
-  x = c(4, 150, 222, 294), w = c(144, 68, 68, 68), y = 160, h = 272
+  x = c(4, 150, 222, 294), w = c(144, 68, 68, 68), y = 160, h = 376
 )
-REGION_OF <- c(P1 = "r_hour", P2 = "r_hour", P3 = "r_hour", P5 = "r_hour",
-               P11 = "r_hour", P12 = "r_hour",
-               P4 = "r_borough", P10 = "r_borough", P6 = "r_offence", P7 = "r_offence",
-               P8 = "r_station", P9 = "r_station")
+# P5 is half "when" and half "where", so it has both regions
+REGION_OF <- list(P1 = "r_hour", P2 = "r_hour", P3 = "r_hour", P5 = c("r_hour", "r_borough"),
+                  P11 = "r_hour", P12 = "r_hour",
+                  P4 = "r_borough", P10 = "r_borough", P13 = "r_borough",
+                  P6 = "r_offence", P7 = "r_offence",
+                  P8 = "r_station", P9 = "r_station")
 
 # Every arrow (d: its SVG path)
 EDGES <- data.frame(
   from = c("cal", "nypd", "mta",
            "join", "join", "join", "join",
            "hour", "borough", "offence", "station",
-           "P3", "P1", "P1", "P1", "P1", "P4", "P6", "P8",
+           "P3", "P1", "P1", "P1", "P1", "P4", "P4", "P6", "P8",
            "regions"),
   to   = c("join", "join", "join",
            "hour", "borough", "offence", "station",
            "r_hour", "r_borough", "r_offence", "r_station",
-           "P5", "P2", "P4", "P6", "P9", "P10", "P7", "P9",
+           "P5", "P2", "P4", "P6", "P9", "P5", "P10", "P7", "P9",
            "app"),
   d    = c("M70,36 V68 H133", "M190,36 V52", "M310,36 V68 H247",
            "M190,82 V94 H76 V103", "M190,82 V94 H184 V103", "M190,82 V94 H256 V103", "M190,82 V94 H328 V103",
            "M76,143 V158", "M184,143 V158", "M256,143 V158", "M328,143 V158",
-           "M40,231 V277", "M112,231 V277", "M134,231 L182,277", "M142,224 L252,277",
-           "M142,196 H371 V396 H360",
-           "M184,325 V371", "M256,325 V371", "M328,325 V371",
-           "M76,432 V446 H328 M184,432 V446 M256,432 V446 M328,432 V446 M190,446 V462")
+           "M130,241 V287", "M40,241 V287",
+           "M40,195 V181 H176 V193", "M40,195 V181 H248 V287", "M40,195 V181 H371 V406 H360",
+           "M166,241 V287", "M200,241 V381",
+           "M256,335 V381", "M328,335 V381",
+           "M76,536 V550 H328 M184,536 V550 M256,536 V550 M328,536 V550 M190,550 V564")
 )
 
 # The page of each box: a plot has its own page, the data boxes share one
@@ -857,16 +925,17 @@ node_page <- function(id) if (id %in% PLOT_IDS) id else if (id == "app") "home" 
 
 # The order of the story (Previous / Next)
 # (P11 and P12 first: the crowd, before the shares)
-STORY <- c("app", "P11", "P12", "P1", "P2", "P3", "P5", "P6", "P7", "P4", "P10", "P8", "P9")
+# (P5 after P4: it ends "where" with the ages of "when")
+STORY <- c("app", "P11", "P12", "P1", "P2", "P3", "P6", "P7", "P4", "P5", "P10", "P13", "P8", "P9")
 
-# "P4 · boroughs", "by hour"
+# "P4 · boroughs", "by time"
 node_name <- function(id) {
   n <- NODES[NODES$id == id, ]
   if (n$kind %in% c("plot", "todo")) paste(n$label, "·", n$sub) else n$label
 }
 
 # The plots and the "by" box that a plot comes from, and the plots it leads to
-comes_from <- function(id) c(REGIONS$by[REGIONS$id == REGION_OF[[id]]],
+comes_from <- function(id) c(REGIONS$by[REGIONS$id %in% REGION_OF[[id]]],
                              EDGES$from[EDGES$to == id & EDGES$from %in% PLOT_IDS])
 leads_to <- function(id) EDGES$to[EDGES$from == id & EDGES$to %in% PLOT_IDS]
 
@@ -903,7 +972,7 @@ sugiyama_svg <- function(now) {
                    cls, go_js(n$id), tip, n$x - n$w / 2, n$y - n$h / 2, n$w, n$h, text)
 
   paste0(
-    '<svg viewBox="0 0 380 500" class="sugiyama">',
+    '<svg viewBox="0 0 380 606" class="sugiyama">',
     '<defs>',
     '<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">',
     '<path d="M0,0 L10,5 L0,10 z" fill="#A6A6A6"/></marker>',
@@ -924,7 +993,7 @@ DATA_TEXT <- list(
              paste0("docs/nyc_school_calendar.csv, built from the NYC Public Schools calendars, 2019-20 to 2025-26, ",
                     "with a source for every date (04_calendar_setup.R). Every day of 2020-2025 gets one label (days: ",
                     days_text, ")."),
-             c("P3", "P4", "P8")),
+             c("P3", "P4", "P8", "P13")),
   nypd = list("NYPD complaints",
               paste0("NYPD Complaint Data, NYC Open Data: complaints reported from January 2020 to June 2026, ",
                      scales::comma(nrow(nypd)), " rows (data/nypd_2020_2026.rds, never modified)."),
@@ -932,9 +1001,10 @@ DATA_TEXT <- list(
   mta = list("MTA ridership",
              paste0("MTA Subway Hourly Ridership, data.ny.gov, 2020-2025: riders per station complex, year, weekday and hour, ",
                     length(unique(mta$station_complex_id)), " station complexes (04_download_mta.R). ",
-                    "Used in P9 (riders at the spike hours on weekdays, per station complex) ",
-                    "and P12 (riders by hour on weekdays, against the victims)."),
-             c("P9", "P12")),
+                    "Used in P9 (riders at the spike hours on weekdays, per station complex), ",
+                    "P12 (riders by hour on weekdays, against the victims) ",
+                    "and P13 (the same riders as P9, on the map)."),
+             c("P9", "P12", "P13")),
   join = list("Clean + join (04_setup.R)",
               paste0("\"(null)\" becomes NA; invalid age groups become NA; the times that mean \"time unknown\" ",
                      "(00:00, 00:01, 12:00) get no hour; ",
@@ -944,11 +1014,13 @@ DATA_TEXT <- list(
                      scales::comma(nrow(nypd_tr)), " complaints, ", scales::comma(nrow(young_tr)),
                      " of them with a victim of known age and a known hour."),
               c("P1", "P6", "P4", "P8")),
-  hour = list("By hour",
+  hour = list("By time",
               paste0("Hour of the day (0 to 23), weekday, and kind of day from the calendar. ",
                      "Spike hours: ", SPIKE_TEXT, " (the peaks that pass the 1.5x rule of P3, extended along the steep climb and fall around them: at least 2 points per hour)."),
               c("P11", "P12", "P1", "P2", "P3", "P5")),
-  borough = list("By borough", "The 5 boroughs, on days with classes, and their precincts.", c("P4", "P10")),
+  borough = list("By borough",
+                 "The 5 boroughs, on days with classes, their precincts, and the complaints on the map.",
+                 c("P4", "P5", "P10", "P13")),
   offence = list("By offence",
                  "Offence level (felony, misdemeanor, violation) and offence (pd_desc), spike hours vs other hours.",
                  c("P6", "P7")),
@@ -988,6 +1060,8 @@ body { background: #F4F5F7; }
 .pill a { color: ", ORANGE_TEXT, "; font-weight: 700; margin-left: 6px; }
 .hint { margin-left: auto; font-size: 12px; }
 .card-head .form-group { margin: 0 0 0 auto; }
+.card-head .choices { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 22px; }
+.card-head .choices .form-group { margin: 0; }
 .card-head .radio-inline { font-size: 12.5px; }
 .hint a { color: #8A8A8A; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; margin: 2px 0 8px; }
@@ -1084,7 +1158,7 @@ PAGES <- list(
              paste0("Share of each group's daily total at each hour, subway, weekdays. Riders: MTA paid entries. ",
                     "Where a victims line rises above the riders line, more people alone does not explain it."),
              CAP_NYPD_MTA),
-  P1  = list("At what hours are the victims on public transport unusually young?",
+  P1  = list("What times does underage crime concentrate at?",
              plotlyOutput("p1", height = PLOT_H),
              paste0("Grey bands: the spike hours (", SPIKE_TEXT, "). Dashed lines: the peak hour of each band. ",
                     "Click an hour to open it in P2."),
@@ -1095,8 +1169,7 @@ PAGES <- list(
              CAP_NYPD, uiOutput("p2_pill", inline = TRUE)),
   P3  = list("Do the spikes follow the school calendar?",
              plotlyOutput("p3", height = PLOT_H),
-             paste0("Under 18: the share of the victims who are under 18, at each hour. Per day: the number of ",
-                    "under-18 victims per day of each kind (the counts behind the shares). All ages: how the victims ",
+             paste0("Under 18: the share of the victims who are under 18, at each hour. All ages: how the victims ",
                     "spread over the day, the age groups averaged equally or weighted by their share of victims. ",
                     "+ no person as victim: the same, with the complaints ",
                     "whose victim is a business or the State (e.g. fare evasion) as a 6th group. ",
@@ -1105,9 +1178,10 @@ PAGES <- list(
                     "Click the legend to show the other kinds of day."),
              CAP_NYPD_CAL,
              radioButtons("p3_who", NULL, P3_CHOICES, inline = TRUE)),
-  P5  = list("In which boroughs are the under-18 victims?",
+  P5  = list("Are the under-18 victims in the same boroughs?",
              plotlyOutput("p5", height = PLOT_H),
-             "Orange longer than navy: more than the borough's usual share of under-18 victims at the spike hours.",
+             paste0("P4 for the under-18 victims only, the age group of P3. ",
+                    "Orange longer than navy: more than the borough's usual share of under-18 victims at the spike hours."),
              CAP_NYPD_CAL,
              radioButtons("p5_day", NULL, names(pal_day), inline = TRUE)),
   P6  = list("Are the complaints of the spike hours more or less severe?",
@@ -1132,6 +1206,19 @@ PAGES <- list(
              plotlyOutput("p10", height = PLOT_H),
              "The 10 precincts with the most spike-hour victims, by level.",
              CAP_NYPD_CAL, uiOutput("p10_pill", inline = TRUE)),
+  P13 = list("Do the spike-hour complaints gather where the subway riders are?",
+             plotlyOutput("p13", height = "620px"),
+             paste0("Orange: complaints at the spike hours (", SPIKE_TEXT, ") on days with classes. ",
+                    "Blue: MTA riders (paid entries) at the same hours on weekdays, around each station. ",
+                    "Darker means more. All complaints also counts those with no age, almost all of them fare evasion. ",
+                    "The riders are subway riders only (there are no bus counts), so compare them with the subway complaints. ",
+                    "Click the legend to hide a layer; hover a station for its riders."),
+             paste(CAP_NYPD_CAL, CAP_MTA, sep = "\n"),
+             div(class = "choices",
+                 radioButtons("p13_who", NULL, inline = TRUE,
+                              c("Under 18" = "minor", "All complaints (with fare evasion)" = "all")),
+                 radioButtons("p13_place", NULL, inline = TRUE,
+                              c("Subway" = "subway", "Bus" = "bus", "All public transport" = "all")))),
   P8  = list("Which subway stations have the most spike-hour victims?",
              plotlyOutput("p8", height = PLOT_H),
              "The 10 stations with the most spike-hour victims, by level (precinct in brackets).",
@@ -1167,17 +1254,19 @@ home <- tabPanelBody("home",
     "P1 and P3 then show two times of day when the victims are unusually young, ",
     strong(SPIKE_TEXT, .noWS = "after"), ". We call them the spike hours. ",
     "The other plots look at those hours in more detail: the weekdays (P2), the offences (P6, P7), ",
-    "the boroughs and precincts (P4, P10) and the subway stations (P8, P9)."),
+    "the boroughs and precincts (P4, P5, P10), a map of the complaints and the subway riders (P13) ",
+    "and the subway stations (P8, P9)."),
   p(class = "lead",
     "The diagram on the left is the plan of the app. Click any box in it to open that page. ",
     "Each \"by\" box leads to the plots that split the complaints that way. ",
     "An arrow from one plot to another means that clicking the first opens the second, filtered by what you clicked. ",
     "For example, clicking an hour in P1 opens P2 for that hour."),
   div(class = "start",
-      start_card("P11", "BY HOUR", "At what hours are the victims unusually young? Does it follow the school calendar?",
+      start_card("P11", "BY TIME", "What times does underage crime concentrate at? Does it follow the school calendar?",
                  "P11, P12, P1 → P2, P3 → P5"),
       start_card("P6", "BY OFFENCE", "Which offences happen at the spike hours?", "P6 → P7"),
-      start_card("P4", "BY BOROUGH", "In which boroughs and precincts are the spike-hour victims?", "P4 → P10"),
+      start_card("P4", "BY BOROUGH", "In which boroughs and precincts are the spike-hour victims?",
+                 "P4 → P5, P4 → P10, P13"),
       start_card("P8", "BY STATION", "Which subway stations have the most spike-hour victims?", "P8 → P9"))
 )
 
@@ -1271,15 +1360,14 @@ server <- function(input, output, session) {
   output$p1 <- renderPlotly(to_plotly(p1, source = "p1") |> event_register("plotly_click"))
   output$p2 <- renderPlotly(to_plotly(plot_p2(hour_pick())))
 
+  output$p13 <- renderPlotly(plot_p13(input$p13_who, input$p13_place))
+
   output$p11 <- renderPlotly(to_plotly(p11))
 
   output$p12 <- renderPlotly(to_plotly(p12))
 
   output$p3 <- renderPlotly({
-    # the per-day plot hovers its own value ("victims_per_day"), the others their percent
-    tips <- if (identical(input$p3_who, "per_day")) c("colour", "x", "victims_per_day", "n")
-            else c("colour", "x", "percent", "n")
-    p <- to_plotly(p3_plots[[input$p3_who]], tooltip = tips)
+    p <- to_plotly(p3_plots[[input$p3_who]], tooltip = c("colour", "x", "percent", "n"))
     # Only Classes and Weekend on by default, the others are a click away on the legend (04_when.R)
     for (i in seq_along(p$x$data)) {
       if (isTRUE(p$x$data[[i]]$name %in% c("Holiday/Recess", "Summer Break", "COVID"))) {

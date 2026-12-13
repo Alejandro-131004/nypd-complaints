@@ -9,7 +9,8 @@
 
 source("R/04_setup.R")
 
-# Who goes on the map: "Under 18" or "All ages"
+# Who goes on the map: "Under 18" or "All complaints" (every complaint, also those with
+# no age: fare evasion is almost always "UNKNOWN" age, because its victim is not a person)
 WHO <- "Under 18"
 
 # Default location in front of the precinct 115 station house, not a real place
@@ -20,12 +21,12 @@ DEFAULT_LON <- -73.87593
 
 # --------- Data ---------- #
 
-# Victims at the spike hours of class days, with a person of known age
-# and real coordinates (no NA, no 0,0 placeholder, no default point)
+# Complaints at the spike hours of class days, with real coordinates
+# (no NA, no 0,0 placeholder, no default point). Every age is kept, "UNKNOWN" too,
+# so fare evasion stays on the map with "All complaints"
 victims <- nypd_tr |>
   filter(hour_group == "Spike hours",
          classes == "Classes",
-         vic_age_group %in% names(pal_age),
          !is.na(latitude), !is.na(longitude), latitude != 0,
          !(round(latitude, 5) == DEFAULT_LAT & round(longitude, 5) == DEFAULT_LON))
 
@@ -33,7 +34,11 @@ if (WHO == "Under 18") {
   victims <- victims |> filter(vic_age_group == "<18")
 }
 
-cat("Victims on the map:", format(nrow(victims), big.mark = ","), "\n")
+cat("Complaints on the map:", format(nrow(victims), big.mark = ","), "\n")
+
+# each complaint weighs 1/ZMAX: a spot turns dark from about 6 under-18 victims,
+# or 40 complaints (there are about 14 times more complaints than under-18 victims)
+ZMAX <- if (WHO == "Under 18") 6 else 40
 
 
 # --------- Map ---------- #
@@ -60,17 +65,17 @@ density_map <- plot_ly(victims,
                        type = "densitymapbox",
                        lat = ~latitude, lon = ~longitude,
                        radius = 12,
-                       # each victim weighs 1/6, so a spot turns dark from about 6 victims
-                       # (with weight 1, every single victim was already dark)
-                       z = rep(1, nrow(victims)), zmin = 0, zmax = 6,
+                       # each complaint weighs 1/ZMAX (with weight 1, every single one was already dark)
+                       z = rep(1, nrow(victims)), zmin = 0, zmax = ZMAX,
                        colorscale = density_scale,
                        showscale = FALSE,
                        hoverinfo = "skip") |>
   layout(
-    title = list(text = paste0("Victims on Public Transport at Spike Hours, Class Days",
-                               "<br><sup>(", WHO, ", 2020-2025, n = ",
-                               scales::comma(nrow(victims)),
-                               " victims, darker means more victims)</sup>"),
+    title = list(text = paste0(if (WHO == "Under 18") "Victims" else "Complaints",
+                               " on Public Transport at Spike Hours, Class Days",
+                               "<br><sup>(", if (WHO == "Under 18") "Under 18" else "All complaints, with fare evasion",
+                               ", 2020-2025, n = ", scales::comma(nrow(victims)),
+                               ", darker means more)</sup>"),
                  x = 0.02),
     # Street map: Esri's light grey tiles, which need no API key and also load
     # when the HTML is opened from a file (CARTO now asks for a key and
