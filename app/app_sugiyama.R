@@ -11,6 +11,10 @@
 #       P3 -> P5
 #       P8 -> P9   P9: spike-hour victims per million MTA riders, by station (04_where.R, W4)
 #     P1 -> P4, P6, P9: these plots use the spike hours found in P1 (SPIKE_START, SPIKE_END)
+#   - P11 and P12 open the story with the crowd (04_when_extras.R, with Claude's aid): complaints by hour,
+#     public transport vs the whole city, and subway riders vs victims by hour (MTA)
+#   - P3 also shows under-18 victims per day, and all ages weighted (04_when.R, 1.1 of
+#     02_rafa_hypothesis_revisited.R and 2.2.1); P6 also shows each level across the day
 #   - each "by" box points to the region of plots that goes deeper into it:
 #       by hour -> P1, P2, P3, P5    by borough -> P4, P10
 #       by offence -> P6, P7         by station -> P8, P9
@@ -240,7 +244,7 @@ all_days_plt <- ggplot(all_days, aes(x = hour, y = percentage, colour = school_d
   annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
            ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
   # spike rule: Classes is only a spike above 1.5x the days without classes
-  # (stricter than the professor's 1.5x suggestion, see PEAK_RATIO in the setup)
+  # (the professor's 1.5x rule, see PEAK_RATIO in the setup)
   # (peak_line also sets the colours: pal_day plus the dashed line, in one legend)
   peak_line(no_class_mean, "percentage", "days without classes", pal_day) +
   geom_line() +
@@ -300,9 +304,81 @@ everyone_days_plt <- ggplot(everyone_days, aes(x = hour, y = percentage, colour 
                       scales::comma(sum(everyone_days$n)), " complaints)</sup>"),
        x = "Time of Day", y = "Percentage of Complaints (mean of groups)", colour = "Kind of day")
 
-# The three choices of P3 (app: the plots of 04_when.R 2, 2.2 and 4)
-P3_CHOICES <- c("Under 18" = "minor", "All ages" = "all", "All ages + no person as victim" = "everyone")
-p3_plots <- list(minor = minor_days_plt, all = all_days_plt, everyone = everyone_days_plt)
+# ------------ P3, under 18 per day (02_rafa_hypothesis_revisited.R, 1.1) ------------
+
+# app: the counts behind the shares: under-18 victims per day of each kind, at each hour
+# (each kind of day has a different number of days, so counts are divided by them)
+minor_per_day <- young_tr |>
+  filter(school_day %in% names(pal_day), minor) |>
+  count(school_day, hour, name = "n_minor") |>
+  left_join(n_days, by = "school_day") |>
+  mutate(per_day = n_minor / n_days,
+         per_day_txt = scales::number(per_day, accuracy = 0.01),
+         school_day = factor(school_day, levels = names(pal_day)))
+
+minor_per_day_plt <- ggplot(minor_per_day, aes(x = hour, y = per_day, colour = school_day,
+                                               group = school_day, victims_per_day = per_day_txt,
+                                               n = n_minor)) +
+  annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
+           ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
+  geom_line() +
+  geom_point() +
+  scale_colour_manual(values = pal_day, breaks = names(pal_day)) +
+  scale_x_hours +
+  scale_y_continuous(limits = c(0, NA)) +
+  labs(title = paste0("Underage Victims per Day on Public Transport, by Kind of Day",
+                      "<br><sup>(average per day of each kind, 2020-2025, n = ",
+                      scales::comma(sum(minor_per_day$n_minor)), " underage victims)</sup>"),
+       x = "Time of Day", y = "Underage Victims per Day", colour = "Kind of day")
+
+
+# ------------ P3, all ages weighted (04_when.R, 2.2.1) ------------
+
+# 2.2.1. Same as 2.2, but weighted: each age group counts as much as its proportion
+# of all victims (say <18 is 10% of the victims, then its weight is 10%)
+# (each line still totals 100% over the day)
+
+# weight of each age group: its proportion of all victims, every kind of day together
+age_weights <- young_tr |> filter(school_day %in% names(pal_day)) |>
+  count(vic_age_group, name = "n_group") |> mutate(weight = n_group / sum(n_group))
+
+# weighted sum of the age groups' shares (same ages_days as in 2.2)
+weighted_days <- left_join(ages_days, age_weights, by = "vic_age_group") |>
+  group_by(school_day, hour) |>
+  summarise(percentage = sum(percentage * weight), n = sum(n), .groups = "drop")
+
+# new pallette
+weighted_days$school_day <- factor(weighted_days$school_day, levels = names(pal_day))
+
+# percentage (hover %)
+weighted_days$percent <- scales::percent(weighted_days$percentage, accuracy = 0.1)
+
+# expected value for Classes: the same weighted sum, on all days without classes together
+# (no_class_ages comes from 2.2)
+no_class_weighted <- left_join(no_class_ages, age_weights, by = "vic_age_group") |>
+  group_by(hour) |> summarise(percentage = sum(percentage * weight), .groups = "drop")
+
+weighted_days_plt <- ggplot(weighted_days, aes(x = hour, y = percentage, colour = school_day,
+                                               group = school_day, percent = percent, n = n)) +
+  annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
+           ymin = -Inf, ymax = Inf, fill = SPIKE_BAND) +
+  # spike rule: Classes is only a spike above 1.5x the days without classes
+  peak_line(no_class_weighted, "percentage", "days without classes", pal_day) +
+  geom_line() +
+  geom_point() +
+  scale_x_hours +
+  scale_y_continuous(labels = scales::percent, limits = c(0, NA)) +
+  labs(title = paste0("Victims on Public Transport, by Kind of Day",
+                      "<br><sup>(age groups weighted by their share of victims, per time of day, 2020-2025, n = ",
+                      scales::comma(sum(weighted_days$n)), " victims)</sup>"),
+       x = "Time of Day", y = "Percentage of Victims (weighted age groups)", colour = "Kind of day")
+
+
+# The choices of P3 (app: the plots of 04_when.R 2, 2.2, 2.2.1 and 4, and the per-day plot)
+P3_CHOICES <- c("Under 18" = "minor", "Under 18, per day" = "per_day", "All ages" = "all",
+                "All ages, weighted" = "weighted", "All ages + no person as victim" = "everyone")
+p3_plots <- list(minor = minor_days_plt, per_day = minor_per_day_plt, all = all_days_plt,
+                 weighted = weighted_days_plt, everyone = everyone_days_plt)
 
 
 # ------------ P6. Severity (04_offence_level.R) ------------
@@ -340,6 +416,51 @@ plot_severity <- function(severity) {
 
 # app: key = the level that a click sends to P7
 p6 <- plot_severity(severity) + aes(key = level)
+
+
+# ------------ P6, across the day (04_offence_level.R, levels by hour) ------------
+
+# For each level and hour:
+#   n complaints
+#   share_of_level share of that level's complaints that happen in this hour
+#   share_in_hour  share of this hour's complaints that are of this level
+levels_hour <- young_tr |>
+  filter(law_cat_cd %in% LEVEL) |>
+  count(law_cat_cd, hour, name = "n") |>
+  tidyr::complete(law_cat_cd = LEVEL, hour = 0:23, fill = list(n = 0L)) |>
+  group_by(law_cat_cd) |>
+  mutate(share_of_level = n / sum(n)) |>
+  group_by(hour) |>
+  mutate(share_in_hour = n / sum(n)) |>
+  ungroup() |>
+  mutate(level = factor(law_cat_cd, levels = LEVEL, labels = c("Felony", "Misdemeanor", "Violation")))
+
+# Text for the plotly hover box
+levels_hour$hover <- paste0(levels_hour$level, ", ", levels_hour$hour, "h",
+                            "<br>n = ", scales::comma(levels_hour$n),
+                            "<br>", scales::percent(levels_hour$share_of_level, accuracy = 0.1), " of this level's complaints",
+                            "<br>", scales::percent(levels_hour$share_in_hour, accuracy = 0.1), " of this hour's complaints")
+
+# Totals per level, for the subtitle (n behind the percentages)
+totals <- levels_hour |> group_by(level) |> summarise(n = sum(n), .groups = "drop")
+
+p_levels <- ggplot(levels_hour, aes(x = hour, y = share_of_level, colour = level, group = level, text = hover)) +
+  annotate("rect", xmin = SPIKE_START - 0.5, xmax = SPIKE_END + 0.5,
+           ymin = 0, ymax = max(levels_hour$share_of_level) * 1.05, fill = SPIKE_BAND) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 1.4) +
+  scale_colour_manual(values = c(Felony = NAVY, Misdemeanor = BLUE, Violation = LIGHT_BLUE)) +
+  scale_x_continuous(breaks = seq(0, 21, 3), labels = function(x) paste0(x, "h")) +
+  scale_y_continuous(limits = c(0, NA), labels = scales::percent) +
+  labs(
+    title = "Share of complaints by hour, within each severity category",
+    subtitle = paste0("Victims on public transport, all days, 2020-2025. Shaded: spike hours.\n",
+                      paste0(totals$level, " n = ", scales::comma(totals$n), collapse = "; ")),
+    x = "Hour of the day", y = "% of the category's complaints", colour = NULL
+  )
+
+# app: key = the level that a click sends to P7 (as in P6)
+p6_day <- p_levels + aes(key = level)
 
 
 # ------------ P7. Top offences (04_offence_level.R) ------------
@@ -629,25 +750,72 @@ p_rate <- ggplot(st_rate, aes(x = rate, y = reorder(station, rate_total), fill =
 p9 <- p_rate + aes(text = paste0(station, "\n", level, ": ", n, " of ", total, " victims\n",
                                  scales::comma(riders), " riders at the spike hours (weekdays)"))
 
+# ------------ P11. All complaints vs public transport, by hour (04_when_extras.R) ------------
+
+hours <- bind_rows(
+  nypd |> filter(report_year <= 2025, !old_occurrence, occurred_on >= DAYS_FROM,
+                 occurred_on <= DAYS_TO, !is.na(hour)) |> count(hour) |> mutate(group = "All complaints"),
+  nypd_tr |> filter(!is.na(hour)) |> count(hour) |> mutate(group = "Public transport")) |>
+  group_by(group) |> mutate(share = n / sum(n)) |> ungroup()
+
+p_hours <- ggplot(hours, aes(x = hour, y = share, colour = group)) +
+  geom_line() + geom_point() +
+  scale_colour_manual(values = pal_place) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(title = "Complaints by Hour",
+       subtitle = "Public transport vs the whole city, 2020-2025",
+       x = "Hour", y = "Share of the group's complaints", colour = NULL) +
+  theme(legend.position = "top")
+
+# app: hover text (group keeps one line per group)
+p11 <- p_hours + aes(group = group, text = paste0(group, ", ", hour, "h: ",
+                                                  scales::percent(share, accuracy = 0.1), " (n = ", scales::comma(n), ")"))
+
+
+# ------------ P12. Subway riders vs victims, by hour (04_when_extras.R) ------------
+
+subway_tr <- young_tr |> filter(prem_typ_desc == "TRANSIT - NYC SUBWAY", format(occurred_on, "%u") %in% 1:5)
+
+crowd <- bind_rows(
+  mta |> filter(wday_num <= 5) |> group_by(hour) |> summarise(n = sum(riders)) |> mutate(group = "Riders"),
+  subway_tr |> count(hour) |> mutate(group = "Victims"),
+  subway_tr |> filter(minor) |> count(hour) |> mutate(group = "Under-18 victims")) |>
+  group_by(group) |> mutate(share = n / sum(n)) |> ungroup()
+
+p_crowd <- ggplot(crowd, aes(x = hour, y = share, colour = group)) +
+  geom_line() + geom_point() +
+  scale_colour_manual(values = c("Riders" = CONTEXT, "Victims" = NAVY, "Under-18 victims" = ORANGE)) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(title = "Riders and Victims by Hour, Subway",
+       subtitle = "Weekdays, 2020-2025",
+       x = "Hour", y = "Share of the group's daily total", colour = NULL) +
+  theme(legend.position = "top")
+
+# app: hover text, as in P11
+p12 <- p_crowd + aes(group = group, text = paste0(group, ", ", hour, "h: ",
+                                                  scales::percent(share, accuracy = 0.1), " (n = ", scales::comma(n), ")"))
+
+
 # ------------ The diagram (menu) ------------
 
 # Every box of sugiyama_plan.jpeg, by layer (x, y: its centre)
 NODES <- data.frame(
   id    = c("cal", "nypd", "mta", "join",
             "hour", "borough", "offence", "station",
-            "P3", "P1", "P5", "P2", "P4", "P10", "P6", "P7", "P8", "P9", "app"),
+            "P3", "P1", "P5", "P2", "P4", "P10", "P6", "P7", "P8", "P9", "P11", "P12", "app"),
   label = c("school calendar", "nypd.rds", "MTA ridership", "clean + join",
             "by hour", "by borough", "by offence", "by station",
-            "P3", "P1", "P5", "P2", "P4", "P10", "P6", "P7", "P8", "P9", "Shiny app"),
+            "P3", "P1", "P5", "P2", "P4", "P10", "P6", "P7", "P8", "P9", "P11", "P12", "Shiny app"),
   sub   = c("", "", "", "",
             "weekday, class day", "5 boroughs", "and severity", "and precinct",
             "class days", "hourly share", "u18 boroughs", "hour×weekday", "boroughs", "precincts",
-            "severity", "top offences", "stations", "per rider", ""),
-  kind  = c(rep("data", 8), rep("plot", 10), "app"),
-  x     = c(70, 190, 310, 190,  76, 184, 256, 328,  40, 112, 40, 112, 184, 184, 256, 256, 328, 328, 190),
-  y     = c(22, 22, 22, 68,  124, 124, 124, 124,  208, 208, 302, 302, 302, 396, 302, 396, 302, 396, 480),
-  w     = c(104, 104, 104, 110,  136, 66, 66, 66,  rep(60, 10), 120),
-  h     = c(28, 28, 28, 28,  38, 38, 38, 38,  rep(46, 10), 32)
+            "severity", "top offences", "stations", "per rider", "vs all crime", "MTA riders", ""),
+  kind  = c(rep("data", 8), rep("plot", 12), "app"),
+  # P11 and P12 sit in the free row of the "when" region (y = 396)
+  x     = c(70, 190, 310, 190,  76, 184, 256, 328,  40, 112, 40, 112, 184, 184, 256, 256, 328, 328, 40, 112, 190),
+  y     = c(22, 22, 22, 68,  124, 124, 124, 124,  208, 208, 302, 302, 302, 396, 302, 396, 302, 396, 396, 396, 480),
+  w     = c(104, 104, 104, 110,  136, 66, 66, 66,  rep(60, 12), 120),
+  h     = c(28, 28, 28, 28,  38, 38, 38, 38,  rep(46, 12), 32)
 )
 PLOT_IDS <- NODES$id[NODES$kind %in% c("plot", "todo")]
 
@@ -659,6 +827,7 @@ REGIONS <- data.frame(
   x = c(4, 150, 222, 294), w = c(144, 68, 68, 68), y = 160, h = 272
 )
 REGION_OF <- c(P1 = "r_hour", P2 = "r_hour", P3 = "r_hour", P5 = "r_hour",
+               P11 = "r_hour", P12 = "r_hour",
                P4 = "r_borough", P10 = "r_borough", P6 = "r_offence", P7 = "r_offence",
                P8 = "r_station", P9 = "r_station")
 
@@ -687,7 +856,8 @@ EDGES <- data.frame(
 node_page <- function(id) if (id %in% PLOT_IDS) id else if (id == "app") "home" else "data"
 
 # The order of the story (Previous / Next)
-STORY <- c("app", "P1", "P2", "P3", "P5", "P6", "P7", "P4", "P10", "P8", "P9")
+# (P11 and P12 first: the crowd, before the shares)
+STORY <- c("app", "P11", "P12", "P1", "P2", "P3", "P5", "P6", "P7", "P4", "P10", "P8", "P9")
 
 # "P4 · boroughs", "by hour"
 node_name <- function(id) {
@@ -758,12 +928,13 @@ DATA_TEXT <- list(
   nypd = list("NYPD complaints",
               paste0("NYPD Complaint Data, NYC Open Data: complaints reported from January 2020 to June 2026, ",
                      scales::comma(nrow(nypd)), " rows (data/nypd_2020_2026.rds, never modified)."),
-              c("P1", "P6", "P4", "P8")),
+              c("P11", "P1", "P6", "P4", "P8")),
   mta = list("MTA ridership",
              paste0("MTA Subway Hourly Ridership, data.ny.gov, 2020-2025: riders per station complex, year, weekday and hour, ",
                     length(unique(mta$station_complex_id)), " station complexes (04_download_mta.R). ",
-                    "Used in P9: riders at the spike hours on weekdays, per station complex."),
-             c("P9")),
+                    "Used in P9 (riders at the spike hours on weekdays, per station complex) ",
+                    "and P12 (riders by hour on weekdays, against the victims)."),
+             c("P9", "P12")),
   join = list("Clean + join (04_setup.R)",
               paste0("\"(null)\" becomes NA; invalid age groups become NA; the times that mean \"time unknown\" ",
                      "(00:00, 00:01, 12:00) get no hour; ",
@@ -775,8 +946,8 @@ DATA_TEXT <- list(
               c("P1", "P6", "P4", "P8")),
   hour = list("By hour",
               paste0("Hour of the day (0 to 23), weekday, and kind of day from the calendar. ",
-                     "Spike hours, found in P1: ", SPIKE_TEXT, "."),
-              c("P1", "P2", "P3", "P5")),
+                     "Spike hours: ", SPIKE_TEXT, " (the peaks that pass the 1.5x rule of P3, extended along the steep climb and fall around them: at least 2 points per hour)."),
+              c("P11", "P12", "P1", "P2", "P3", "P5")),
   borough = list("By borough", "The 5 boroughs, on days with classes, and their precincts.", c("P4", "P10")),
   offence = list("By offence",
                  "Offence level (felony, misdemeanor, violation) and offence (pd_desc), spike hours vs other hours.",
@@ -902,7 +1073,18 @@ page_head <- function(id, question) {
 
 # One page per plot: its question, the plot, how to read it, its citation
 PAGES <- list(
-  P1  = list("When are victims on public transport at an anomalous risk?",
+  P11 = list("Do complaints on public transport follow the same hours as the whole city?",
+             plotlyOutput("p11", height = PLOT_H),
+             paste0("Share of each group's complaints at each hour (2020-2025, complaints with a known hour). ",
+                    "Counts follow the crowd: this is the pattern that the shares of P1 break. ",
+                    "Grey bands: the spike hours (", SPIKE_TEXT, ")."),
+             CAP_NYPD),
+  P12 = list("Do the victims follow the crowd?",
+             plotlyOutput("p12", height = PLOT_H),
+             paste0("Share of each group's daily total at each hour, subway, weekdays. Riders: MTA paid entries. ",
+                    "Where a victims line rises above the riders line, more people alone does not explain it."),
+             CAP_NYPD_MTA),
+  P1  = list("At what hours are the victims on public transport unusually young?",
              plotlyOutput("p1", height = PLOT_H),
              paste0("Grey bands: the spike hours (", SPIKE_TEXT, "). Dashed lines: the peak hour of each band. ",
                     "Click an hour to open it in P2."),
@@ -913,10 +1095,13 @@ PAGES <- list(
              CAP_NYPD, uiOutput("p2_pill", inline = TRUE)),
   P3  = list("Do the spikes follow the school calendar?",
              plotlyOutput("p3", height = PLOT_H),
-             paste0("Under 18: the share of the victims who are under 18, at each hour. All ages: how the victims ",
-                    "spread over the day (mean of the age groups). + no person as victim: the same, with the complaints ",
+             paste0("Under 18: the share of the victims who are under 18, at each hour. Per day: the number of ",
+                    "under-18 victims per day of each kind (the counts behind the shares). All ages: how the victims ",
+                    "spread over the day, the age groups averaged equally or weighted by their share of victims. ",
+                    "+ no person as victim: the same, with the complaints ",
                     "whose victim is a business or the State (e.g. fare evasion) as a 6th group. ",
-                    "Dashed: ", PEAK_RATIO, "x the days without classes; above it, the hour is a spike. ",
+                    "Dashed: ", PEAK_RATIO, "x the days without classes (weekends, holidays and recesses, summer; ",
+                    "COVID left out); above it, the hour is a spike. ",
                     "Click the legend to show the other kinds of day."),
              CAP_NYPD_CAL,
              radioButtons("p3_who", NULL, P3_CHOICES, inline = TRUE)),
@@ -927,8 +1112,12 @@ PAGES <- list(
              radioButtons("p5_day", NULL, names(pal_day), inline = TRUE)),
   P6  = list("Are the complaints of the spike hours more or less severe?",
              plotlyOutput("p6", height = PLOT_H),
-             "Share of each level among the complaints of the spike hours and of the other hours. Click a level to open its offences in P7.",
-             CAP_NYPD),
+             paste0("Spike vs other hours: share of each level among the complaints of the spike hours and of the ",
+                    "other hours, all days. Across the day: share of each level's complaints at each hour. ",
+                    "Click a level to open its offences in P7."),
+             CAP_NYPD,
+             radioButtons("p6_view", NULL, inline = TRUE,
+                          c("Spike vs other hours" = "groups", "Across the day" = "day"))),
   P7  = list("Which offences are behind the spikes?",
              plotlyOutput("p7", height = PLOT_H),
              "From the most over-represented in the spike hours (top) to the least.",
@@ -969,19 +1158,20 @@ start_card <- function(first, region, question, plots) {
 
 home <- tabPanelBody("home",
   div(class = "page-head",
-      div(div(class = "crumb", "START"), h3("When, what and where are victims on public transport at risk?")),
-      div(class = "pager", tags$button(class = "btn btn-primary btn-sm", onclick = go_js("P1"),
-                                        paste("Start:", node_name("P1"), "→")))),
+      div(div(class = "crumb", "START"), h3("When, what and where: victims on NYC public transport")),
+      div(class = "pager", tags$button(class = "btn btn-primary btn-sm", onclick = go_js("P11"),
+                                        paste("Start:", node_name("P11"), "→")))),
   p(class = "lead",
     "We follow the complaints with a victim on the subway and buses, from 2020 to 2025. ",
-    "P1 finds two spike hours a day, ", strong(SPIKE_TEXT, .noWS = "after"), ", and every plot after it ",
+    "P11 and P12 show the crowd first: complaints and subway riders by hour. ",
+    "Then P1 and P3 find two spike hours a day, ", strong(SPIKE_TEXT, .noWS = "after"), ", and every plot after them ",
     "asks what happens in them: on which days, which offences, and where."),
   p(class = "lead",
     "The menu on the left is our plan. Each \"by\" box points to the region of plots that goes deeper into it, ",
     "and each arrow between two plots is a click: clicking a plot opens the one it leads to, filtered by what you clicked."),
   div(class = "start",
-      start_card("P1", "WHEN · BY HOUR", "When are victims at an anomalous risk, and does it follow the school calendar?",
-                 "P1 → P2, P3 → P5"),
+      start_card("P11", "WHEN · BY HOUR", "At what hours are victims unusually young, and does it follow the school calendar?",
+                 "P11, P12, P1 → P2, P3 → P5"),
       start_card("P6", "WHAT · BY OFFENCE", "Which offences are behind the spikes?", "P6 → P7"),
       start_card("P4", "WHERE · BY BOROUGH", "Where are the spike-hour victims?", "P4 → P10"),
       start_card("P8", "STATIONS · BY STATION", "Which subway stations?", "P8 → P9"))
@@ -1077,8 +1267,15 @@ server <- function(input, output, session) {
   output$p1 <- renderPlotly(to_plotly(p1, source = "p1") |> event_register("plotly_click"))
   output$p2 <- renderPlotly(to_plotly(plot_p2(hour_pick())))
 
+  output$p11 <- renderPlotly(to_plotly(p11))
+
+  output$p12 <- renderPlotly(to_plotly(p12))
+
   output$p3 <- renderPlotly({
-    p <- to_plotly(p3_plots[[input$p3_who]], tooltip = c("colour", "x", "percent", "n"))
+    # the per-day plot hovers its own value ("victims_per_day"), the others their percent
+    tips <- if (identical(input$p3_who, "per_day")) c("colour", "x", "victims_per_day", "n")
+            else c("colour", "x", "percent", "n")
+    p <- to_plotly(p3_plots[[input$p3_who]], tooltip = tips)
     # Only Classes and Weekend on by default, the others are a click away on the legend (04_when.R)
     for (i in seq_along(p$x$data)) {
       if (isTRUE(p$x$data[[i]]$name %in% c("Holiday/Recess", "Summer Break", "COVID"))) {
@@ -1088,7 +1285,11 @@ server <- function(input, output, session) {
     p
   })
 
-  output$p6 <- renderPlotly(to_plotly(p6, source = "p6") |> event_register("plotly_click"))
+  output$p6 <- renderPlotly({
+    # app: spike vs other hours (the bars) or each level across the day (the lines); both send a level to P7
+    p <- if (identical(input$p6_view, "day")) p6_day else p6
+    to_plotly(p, source = "p6") |> event_register("plotly_click")
+  })
   output$p7 <- renderPlotly(to_plotly(plot_p7(input$p7_who, level_pick())))
 
   output$p4  <- renderPlotly(to_plotly(p4, source = "p4") |> event_register("plotly_click"))
