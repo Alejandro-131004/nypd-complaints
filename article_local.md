@@ -21,7 +21,8 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{xcolor}
-\usepackage{url}
+\usepackage[hyphens]{url}  % hyphens: long URLs may also break after a hyphen
+\Urlmuskip=0mu plus 1mu  % URLs may stretch, so long ones leave no big gaps between words
 \usepackage{cite}
 \usepackage{subcaption}
 \usepackage{comment}
@@ -44,10 +45,6 @@
 \fi
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 
-% Figure that falls back to a placeholder box when the file does not exist yet
-\newcommand{\figfile}[2]{%
-  \IfFileExists{../../fig/#1}{\includegraphics[width=#2]{#1}}{%
-    \fbox{\parbox[c][0.45#2][c]{0.95#2}{\centering\footnotesize\textcolor{gray}{Figure to do:\\\texttt{\detokenize{fig/#1}}}}}}}
 
 \begin{document}
 
@@ -79,8 +76,8 @@ days and join it to every date. We call an hour a spike hour when the share of v
 days reaches 1.5 times its value on days without classes, together with the slope of the curve, and we match
 complaints to MTA subway stations to count victims per rider. Spike hours run from 6h to 9h and from 13h to 17h. On class days, victims under 18 make up 25\% of all victims at 7h and 31\% at 15h, against 3\% and 7\% on days without classes. In all six school years,
 the share on class days is about three times the share on weekdays without
-classes, or more. At spike hours, fare evasion accounts for 27\% of
-complaints, against 19\% at other hours, and Manhattan holds 40\% of victims, against 44\% at other hours. Per rider, Broadway Junction leads with 22.1
+classes, or more. At spike hours, fare evasion (27\% of complaints, against
+19\%) and harassment grow the most, and young victims shift from Manhattan, which has the most crime but fewer minors, to Brooklyn and Queens. Per rider, Broadway Junction leads with 22.1
 victims at spike hours per million riders. We deliver the results in an
 interactive Shiny dashboard that uses the diagram of the analysis as its menu.
 \end{abstract}
@@ -296,24 +293,24 @@ victims by 5\%.
 % =============================================================================
 \section{From Exploration to the Question}\label{sec:eda}
 
-\begin{figure}[t]
-\centering
-\figfile{figs/boro_crime_frequency.png}{0.75\columnwidth}
-\caption{Complaints per borough, 2020 to 2026. Counts alone mostly show where
-people are.}
-\label{fig:boro}
-\end{figure}
-
-Our first plots were simple complaint counts. Brooklyn and Manhattan lead the boroughs (Fig.~\ref{fig:boro}), and across the day
+Our first plots were simple complaint counts. Brooklyn and Manhattan lead the boroughs, and across the day
 complaints climb from a low at 5h to a plateau between 15h and 18h. Both
 patterns follow the crowd. A borough or an hour with more people also has
 more complaints, so these counts mostly measure where and when people are.
 
 However, in public transport, 8.1\% of victims
 are under 18 over the whole day (\num{3745} of \num{46025}), but the share
-jumps to about 15\% at 7h and to 20.4\% at 15h (Fig.~\ref{fig:dash}). A share
+jumps to about 15\% at 7h and to 20.4\% at 15h (Fig.~\ref{fig:trigger}). A share
 does not grow with the number of riders, since more riders also bring more
 adult victims. The two peaks sit at the start and the end of the school day. This pattern gave us our question.
+
+\begin{figure}[t]
+\centering
+\figfile{figs/1_1_underage_percentage.png}{0.8\columnwidth}
+\caption{Share of victims under 18 on public transport by hour, 2020 to
+2025. It peaks at 7h and 15h, the start and the end of the school day.}
+\label{fig:trigger}
+\end{figure}
 
 To test it, we compare class days with days without classes, which join
 weekends, holidays and recesses, and the summer break. We call an hour a
@@ -334,11 +331,9 @@ paper, because it explains the anomaly above. The others failed or became suppor
 
 % =============================================================================
 \section{Hypotheses and Results}\label{sec:hyp}
-Each hypothesis states a precise criterion, so the data can confirm it or
-refute it (prior to observation), featuring figures that test it and a verdict.
-Table~\ref{tab:hyp} is essential for summarizing and identifying hypotheses. The rule that defines the spike hours is of at least 1.5x 
-(Section~\ref{sec:eda}). We present the results in the order of our question, when, what and where,
-and then the discarded hypotheses.
+Each hypothesis fixes, before the test, a criterion the data can refute
+(Table~\ref{tab:hyp}). We report the results as three answers, when, what
+and where, followed by the hypotheses we discarded.
 
 \begin{table}[t]
 \centering
@@ -368,109 +363,141 @@ H1  & Most felony assaults and grand larcenies in the Bronx occur at night
 \end{tabular}
 \end{table}
 
-\subsection{When: class days (main hypothesis)}
-Fig.~\ref{fig:p3} tests H3  in each school year. On weekdays with classes,
-victims under 18 make up between 22\% and 34\% of all victims at 7h and 15h,
-against 5\% to 8\% on weekdays without classes. Every school year passes the
-criterion of 1.5 times, and the lowest ratio, about 3 times, comes in
-2024/25 and 2025/26. However, without classes, only 1 to 10
-victims under 18 appear at these hours in each school year, and the partial
-years 2019/20 and 2025/26 rest on 1 and 2. The peaks also hold in counts and
-not only in shares. Per 100 class days, 32 victims under 18 appear at 7h and
-71 at 15h, against 3 and 8 per 100 weekdays without classes (project folder,
-\texttt{fig/02\_exploration}).
+\subsection{When: 7h and 15h on class days}
+Class days clear the 1.5 line at both school peaks (Fig.~\ref{fig:p3}), and
+H3 holds in every school year. In each one, victims under 18 make up 22\% to
+34\% of all victims at 7h and 15h on class days, against 5\% to 8\% on
+weekdays without classes. Even the lowest ratio, about three times in
+2024/25 and 2025/26, doubles the criterion of 1.5. The peaks hold in counts
+too: per 100 class days, 32 victims under 18 appear at 7h and 71 at 15h,
+against 3 and 8 per 100 weekdays without classes. The weak side is the
+baseline, since without classes each school year has only 1 to 10 young
+victims at these hours, and the partial years 2019/20 and 2025/26 rest on 1
+and 2.
 
-For all ages, with the five age groups averaged, class days pass the 1.5
-rule only at 7h, 8h and 15h. When each group counts by its share of victims,
-only 7h and 8h pass. The morning peak reaches victims of every age, while
-the afternoon peak belongs mostly to victims under 18. Applying slope intensity, as suggested, all peaks hold. 
+The two peaks differ. For all ages, class days pass the rule at 7h, 8h and
+15h when the five age groups are averaged, and only at 7h and 8h when each
+group is weighted by its share of victims. The morning peak reaches every
+age, while the afternoon peak belongs to students. Weekends, holidays, the
+summer break and the COVID closure show neither peak, and in the weekday
+view of the dashboard victims of all ages peak at 8h and 15h from Monday to
+Friday, while weekend victims shift to the night.
 
 \begin{figure}[t]
 \centering
-\figfile{figs/victims.png}{\columnwidth}
-\caption{Under-18 share at 7h and 15h per school year, with and without classes.}
+\figfile{figs/2_school_days_hover.png}{\columnwidth}
+\caption{Share of victims under 18 on public transport by hour, on class
+days and on weekends, 2020 to 2025, with the hover. The dashed line marks
+1.5 times the share on days without classes, and the shaded bands are the
+spike hours.}
 \label{fig:p3}
 \end{figure}
 
-\subsection{What: the offences behind the spikes}
-Each level of offence spreads over the day in its own way. Felonies keep a
-larger share at night, about 4\% per hour between 1h and 3h. Violations peak
-in the morning, at 7h and 8h, and all three levels peak in the afternoon
-spike hours (project folder, \url{fig/04_transit/offence_level/1_levels_by_hour.png}).
+\subsection{What: fare evasion and harassment}
+Two offences grow the most at spike hours (Fig.~\ref{fig:what}). Fare
+evasion rises from 19.3\% of all complaints at other hours to 27.2\%, the
+largest gain of any offence, and both kinds of harassment also gain share.
+Among offences with a person as victim, harassment, sexual abuse and
+assault~3 grow, while petit larceny and the more serious assaults shrink
+(dashboard, P7). Fare evasion complaints also reflect police checks, as
+tickets on subways and buses, mostly for fare evasion, rose 80\% in early
+2023 during a crackdown~\cite{amny_fare}.
 
-Compared with other hours, spike hours bring more misdemeanors (from 42.0\%
-to 44.2\% of complaints) and more violations (from 18.0\% to 23.1\%), and
-fewer felonies (from 40.0\% to 32.7\%) (dashboard, P6). Felonies still
-matter at these hours. The spike hours cover 9 of the 24 hours of the day,
-or 37.5\%, and hold \num{7013} of the \num{16833} felonies, or 41.7\%,
-slightly more than their share of the day.
-
-Among the most common offences with a person as victim, sexual abuse, both
-kinds of harassment and assault~3 take a larger share at spike hours
-(dashboard, P7). Complaints whose victim is a business or the State carry no
-age, so this view leaves them out. With them included, fare evasion stands
-out the most, with 27.2\% of complaints at spike hours against 19.3\% at
-other hours (dashboard, P7, all complaints). These complaints also reflect police
-checks, and not only evasion. Police tickets on the subway and buses, mostly for fare evasion, rose 80\% in
-the first three months of 2023 during a crackdown~\cite{amny_fare}.
-
-The offences that weigh most at spike hours are assault~3, sexual abuse and
-harassment, together with violations and misdemeanors. Fare evasion joins
-them when we count complaints without a person as victim.
-
-\subsection{Where: boroughs, precincts and stations}
-Manhattan holds the largest share of victims on public transport, but less
-so at spike hours. On class days it holds 39.5\% of the victims at spike
-hours, against 44.2\% at other hours, and the Bronx, Brooklyn, Queens and
-Staten Island all gain share (Fig.~\ref{fig:where}). Victims under 18 lean
-further away. At spike hours Manhattan holds 22.1\% of them, against 28.2\%
-at other hours, while Brooklyn rises to 31.8\% and Queens to 22.0\% (dashboard, P5).
-
-Counts of victims by station repeat the pattern of Section~\ref{sec:eda}.
-Grand Central (171 victims at spike hours) and Times Square (149) lead, and
-Precinct 14 in Midtown, which covers both, leads the precincts with 985
-victims, more than twice the next one (dashboard, P8 and P10). These stations lead
-because millions of riders pass through them.
-
-Per rider, the ranking changes (dashboard, P9). Broadway Junction
-in Brooklyn leads with 22.1 victims at spike hours per million riders,
-followed by Franklin Street in Lower Manhattan (12.5) and 149 Street/Grand
-Concourse in the Bronx (11.2). Grand Central and Times Square drop out of the
-top ten. A patrol plan based on counts would send officers to the busiest
-hubs, while among stations with at least 20 victims, the rate per rider is highest at Broadway Junction.
-
+Severity shifts accordingly. Compared with other hours, spike hours bring
+more violations (from 18.0\% to 23.1\% of complaints) and misdemeanors (from
+42.0\% to 44.2\%), and fewer felonies (from 40.0\% to 32.7\%)
+(Fig.~\ref{fig:severity}). Felonies do not vanish, as the spike hours cover 37.5\% of the day and
+hold 41.7\% of them (\num{7013} of \num{16833}).
 
 \begin{figure}[t]
 \centering
-\figfile{figs/1_boroughs.png}{\columnwidth}
-\caption{Share of victims on public transport in each borough, at spike
-hours and at other hours, on class days, 2020 to 2025.}
-\label{fig:where}
+\figfile{figs/p7_1_top_offences_all.png}{\columnwidth}
+\caption{The six most common offences on public transport, as a share of
+all complaints at spike hours and at other hours, 2020 to 2025. Fare
+evasion and harassment gain the most.}
+\label{fig:what}
 \end{figure}
 
+\begin{figure}[t]
+\centering
+\figfile{figs/p6_severity_spike_hours.png}{0.65\columnwidth}
+\caption{Level of offence of victims on public transport, at spike hours
+and at other hours, 2020 to 2025.}
+\label{fig:severity}
+\end{figure}
+
+\subsection{Where: Brooklyn and Queens, with Manhattan as the exception}
+Manhattan has the most crime but proportionally few young victims. On class
+days at other hours, it holds 44.2\% of all victims on public transport but
+only 28.2\% of those under 18, and at spike hours both shares fall, to
+39.5\% and 22.1\%. The young victims move to Brooklyn, which rises to
+31.8\%, and to Queens, which rises to 22.0\% (Fig.~\ref{fig:where}).
+
+Station counts point back to Midtown. Grand Central (171 victims at spike
+hours) and Times Square (149) lead, and Precinct 14, which covers both,
+holds 985 victims, more than twice the next precinct (dashboard, P8 and
+P10). These stations lead because millions of riders pass through them. Per
+rider, the ranking changes (Fig.~\ref{fig:stations}). Broadway Junction in Brooklyn
+leads with 22.1 victims at spike hours per million riders, ahead of Franklin
+Street in Lower Manhattan (12.5) and 149 Street/Grand Concourse in the Bronx
+(11.2), while Grand Central and Times Square leave the top ten.
+
+\begin{figure*}[t]
+\centering
+\begin{subfigure}{0.4\textwidth}
+\centering
+\figfile{figs/1_boroughs.png}{\linewidth}
+\caption{All victims}
+\end{subfigure}\hspace{0.05\textwidth}
+\begin{subfigure}{0.4\textwidth}
+\centering
+\figfile{figs/1_1_boroughs_under18.png}{\linewidth}
+\caption{Victims under 18}
+\end{subfigure}
+\caption{Share of victims on public transport in each borough, at spike
+hours and at other hours, on class days, 2020 to 2025. Manhattan holds the
+most victims but few of those under 18, while Brooklyn and Queens gain
+young victims at spike hours.}
+\label{fig:where}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\figfile{figs/4_stations_per_rider.png}{\columnwidth}
+\caption{Subway stations with the most victims at spike hours per million
+riders, class days, 2020 to 2025, among stations with at least 20 victims.}
+\label{fig:stations}
+\end{figure}
 
 \subsection{What we discarded, and why}
-Our first H1, ``reported crime does not distribute randomly'', set no threshold the data could contradict, so we reformulated it. H1.1, that most felony assaults and grand larcenies in the Bronx occur at night (21h00 to 4h59), was refuted: the night share reached at most 38.5\% and 25.8\%. H1.2, that over a third of petit larcenies in Manhattan and the Bronx occur from 15h00 to 18h59, was also refuted: the share never exceeded 29.0\%. Figures present in \texttt{fig/02\_exploration}.
-
-
-Furthermore,  H2 focused on whether adults use children in drug crimes, which the data never record, and only 481 of \num{73125} drug suspects of known age were under 18. Its second version compared the share of suspects under 18 across boroughs, but it led to the same decisions as for adults. The first H3 relied on commutes and time after school, which the data never record either, so we kept class days.
+Our first H1, that reported crime is not random, set no threshold the data
+could contradict, so we split it. H1.1, that most felony assaults and grand
+larcenies in the Bronx occur at night (21h00 to 4h59), was refuted, with
+night shares of at most 38.5\% and 25.8\%. H1.2, that over a third of petit
+larcenies in Manhattan and the Bronx occur from 15h00 to 18h59, was also
+refuted, never passing 29.0\%. The first H2 asked whether adults use
+children in drug crimes, which the data never record, and only 481 of
+\num{73125} drug suspects of known age were under 18. Its second version,
+comparing suspects under 18 across boroughs, led to the same decisions as
+for adults. The first H3 relied on commutes, which the data do not record
+either, so we used class days instead. The figures are in
+\texttt{fig/02\_exploration}.
 
 % =============================================================================
 \section{On the Map}\label{sec:map}
 Fig.~\ref{fig:map} places the \num{2114} victims under 18 at the spike hours
-of class days on a street map of the city, without the complaints that lack
-coordinates and the default point of precinct 115 (Section~\ref{sec:data}).
-The map shows a network and not a single hotspot. Young victims follow the
-subway lines and the bus routes through every borough, and about 40\% of
-them were on a bus, at a bus stop or at a bus terminal.
+of class days, without the complaints that lack coordinates or sit at the
+default point of precinct 115 (Section~\ref{sec:data}). They form a network,
+not a hotspot. Young victims follow the subway lines and bus routes through
+every borough, and about 40\% of them were on a bus, at a bus stop or at a
+bus terminal.
 
-The darker spots sit at transfer points. The busiest single point, the 125
-Street station in East Harlem, holds 13 victims in six years. Downtown
-Brooklyn around Jay Street/Borough Hall and Atlantic Avenue, the stations
-along Eastern Parkway and at Broadway Junction, and the St.~George terminal
-on Staten Island, where buses meet the ferry, follow with 9 or 10 victims
-each. No single place concentrates the problem, so a patrol plan for these
-hours has to cover lines and transfer points, beyond a few stations.
+The darker spots are transfer points. The 125 Street station in East Harlem
+holds the most, 13 victims in six years. Jay Street/Borough Hall and
+Atlantic Avenue in Downtown Brooklyn, the Eastern Parkway stations, Broadway
+Junction and the St.~George ferry terminal on Staten Island follow with 9 or
+10 each. Patrols at these hours must therefore cover lines and transfer
+points, not a few central stations.
 
 \begin{figure}[t]
 \centering
@@ -482,19 +509,17 @@ Esri.}
 \end{figure}
 
 \section{Interactive Figures}\label{sec:interactive}
-All our plotly interactive features include conclusions that we're mostly unable to convey in static plots. In the
-hourly share of victims under 18 by kind of day, only class days and
-weekends show at first, and one click on the legend adds holidays, summer or
-COVID, so the reader compares two kinds of day at a time. The hover gives the number of victims behind each share, as at 15h in the
-hourly share of Fig.~\ref{fig:dash}, which shows where a high share rests on
-few victims. The same figure for all ages lets the
-reader check that the afternoon peak belongs mostly to young victims. In the
-most common offences, the hover adds how many times more common each offence
-is at spike hours. In the precincts, a click on a level hides it, so the
-reader can keep only the felonies and see the ranking that matters for
-violent crime. The density map can be zoomed into any neighbourhood or
-station (Fig.~\ref{fig:map}). In the dashboard, these figures are also
-linked by clicks (Section~\ref{sec:dashboard}).
+Our plotly figures show what static plots cannot. The hourly share of
+victims under 18 opens with class days and weekends only, and a click on the
+legend adds holidays, summer or COVID, so the reader compares two kinds of
+day at a time. The hover gives the number of victims behind each share, as
+in Fig.~\ref{fig:p3}, which reveals where a high share rests on few
+victims. The same figure for all ages shows that the afternoon peak belongs
+to young victims. In the offence chart, the hover adds how many times more
+common each offence is at spike hours. In the precinct chart, a click hides
+an offence level, so the reader can keep only felonies. The density map
+zooms into any neighbourhood or station (Fig.~\ref{fig:map}), and in the
+dashboard these figures are linked by clicks (Section~\ref{sec:dashboard}).
 
 % =============================================================================
 \section{Dashboard}\label{sec:dashboard}
@@ -503,72 +528,84 @@ The Shiny dashboard gathers our figures in the order of the analysis
 analysis, from the three data sources through the four views by hour,
 offence, borough and station to the plots and the app. A click on any box
 opens its page, and the menu marks where the reader is. Each page asks one
-question, and the arrows of the diagram become clicks between plots. A
-click on an hour in the hourly share opens the weekday view of that hour, a
-click on a level of offence opens its offences, and a click on a borough
-opens its precincts. Three controls change what a plot shows, from victims
-under 18 to all ages or to complaints without a person as victim, the kind
-of day in the borough view, and victims or all complaints in the offence
-view. Previous and Next buttons follow the story for a guided tour.
+question, and the arrows of the diagram become clicks between plots. An
+hour opens its weekday view, an offence level opens its offences, and a
+borough opens its precincts. Three controls set the victims shown (under
+18, all ages or complaints without a person as victim), the kind of day in
+the borough view, and victims or all complaints in the offence view.
+Previous and Next buttons give a guided tour.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\figfile{figs/dashboard.png}{\columnwidth}
-\caption{The dashboard on the hourly share, with the hover at 15h. The menu
-on the left is the layered diagram of the analysis, and each box opens a
-page with one question.}
+\figfile{figs/dashboard.png}{\textwidth}
+\caption{The dashboard on the density map, featuring the interactive Sugiyama
+diagram as its menu.}
 \label{fig:dash}
-\end{figure}
+\end{figure*}
 
 % =============================================================================
 \section{Discussion}\label{sec:discussion}
-Our results support three decisions for the Mayor and the NYPD.
+Our results give the Mayor and the NYPD three decisions.
 
-\textit{When.} On class days, the network needs more presence at the start
-and the end of the school day, from 6h to 9h and from 13h to 17h, with the
-peaks at 7h and 15h (Fig.~\ref{fig:dash} and Fig.~\ref{fig:p3}). About 40\% of
-the young victims at these hours were on a bus, at a bus stop or at a bus
-terminal (Section~\ref{sec:map}), so this presence has to reach the bus
-network and not only the subway.
+\textit{When.} Reinforce the network on class days from 6h to 9h and from
+13h to 17h, above all at 7h and 15h (Fig.~\ref{fig:p3}). The school
+calendar is published in advance, so these hours can be planned by date.
+About 40\% of the young victims at these hours were on a bus, at a bus stop
+or at a bus terminal (Section~\ref{sec:map}), so this presence must reach
+the buses and not only the subway.
 
-\textit{Where.} Patrols placed by counts go to the Midtown hubs, where most
-riders pass. Per rider, the rate is highest at stations such as Broadway
-Junction, Franklin Street and 149 Street/Grand Concourse (dashboard, P9),
-and young victims lean towards Brooklyn and Queens (dashboard, P5). Transfer
-points across the boroughs deserve the extra presence, beyond a few central
-stations (Fig.~\ref{fig:map}).
+\textit{What.} At spike hours, officers should expect fare evasion and
+harassment (Fig.~\ref{fig:what}), with sexual abuse and assault~3 against
+people. Fare evasion complaints partly measure police checks, so they alone
+should not decide where patrols go.
 
-\textit{What.} At spike hours, harassment, assault~3 and sexual abuse take a
-larger share of the offences against people (dashboard, P7). Fare evasion
-complaints follow police checks, so they should not decide where patrols go.
-Stations for violent crime should be ranked by felonies, and the ranking
-redone every year, since the stations it misses change from one year to the
-next.
+\textit{Where.} Counts send patrols to Manhattan, where most riders and most
+victims are. Young victims at spike hours lean towards Brooklyn and Queens
+(Fig.~\ref{fig:where}), and per rider the rate peaks at Broadway Junction,
+Franklin Street and 149 Street/Grand Concourse (Fig.~\ref{fig:stations}). Patrols
+should follow transfer points in these boroughs (Section~\ref{sec:map}).
 
 Our evidence has limits. Complaints count reported offences, not victims or
-crimes, and some hours carry rounded times (Section~\ref{sec:hours}). The
-MTA counts only paid entries, so fare evaders and transfers are missing, and
-it has no school calendar. We also did not test other values for the 300 m
-match or the minimum of 20 victims (Section~\ref{sec:mta}). On weekdays
-without classes, the share of young victims rests on 1 to 10 victims per
-school year.
+crimes, and some times are rounded (Section~\ref{sec:hours}). The MTA counts
+only paid entries, so fare evaders and transfers are missing. We did not
+test other values for the 300 m match or the minimum of 20 victims
+(Section~\ref{sec:mta}), and on weekdays without classes the share of young
+victims rests on 1 to 10 victims per school year.
 
 % =============================================================================
 \section{Conclusion}\label{sec:conclusion}
-The risk for young victims on New York City public transport concentrates
-around 7h and 15h, at the start and the end of the school day. It follows the school calendar, which is published in
-advance. On class days, victims under 18 make up 25\% of all victims at 7h
-and 31\% at 15h, against 3\% and 7\% on days without classes, and the gap holds in all six school years. The NYPD can therefore plan for these hours by date and hour,
-before they happen, instead of reacting to complaints.
+Risk on New York City public transport follows the school bell, and young
+victims revealed it. Over the whole day, 8.1\% of victims are under 18, but
+on class days they make up 25\% of all victims at 7h and 31\% at 15h,
+against 3\% and 7\% on days without classes. The gap holds in all six school
+years, and the spike hours run from 6h to 9h and from 13h to 17h.
 
-The second lesson concerns how to measure. Counts point to Midtown, where
-most riders are. Shares and rates per rider point elsewhere, to Brooklyn and
-Queens, to transfer points and to stations such as Broadway Junction. Clean
-hours, a school calendar and ridership changed where patrols should go.
+From young victims we moved to all ages, kinds of day and the week. The
+morning peak reaches every age, while the afternoon peak belongs to
+students. Weekends, holidays, the summer break and the COVID closure show
+neither peak, and across the week victims peak at 8h and 15h from Monday to
+Friday, while weekend victims shift to the night.
 
-Future work could add bus ridership, since about 40\% of the young victims
-were on buses, study the night hours of weekends, and compute rates per
-resident for each borough.
+At spike hours, fare evasion rises from 19\% to 27\% of complaints, and
+harassment, sexual abuse and assault~3 gain share among offences against
+people. Violations replace felonies, yet spike hours still hold 41.7\% of
+felonies in 37.5\% of the day.
+
+From boroughs to precincts and stations, counts and rates disagree.
+Manhattan holds the most victims, 44\% at other hours, but only 28\% of
+those under 18, and both shares fall at spike hours, as young victims move
+to Brooklyn (32\%) and Queens (22\%). Precinct 14 in Midtown leads with 985
+victims, and Grand Central and Times Square lead the station counts, because
+millions of riders pass through them. Per rider, Broadway Junction in
+Brooklyn leads with 22.1 victims per million riders, ahead of Franklin
+Street and 149 Street/Grand Concourse, and young victims spread along lines
+and transfer points, 40\% of them on buses.
+
+The school calendar is published in advance, so the NYPD can plan patrols
+by date and hour, on buses as well as the subway, in Brooklyn and Queens as
+well as Manhattan, and against harassment and fare evasion. Future work
+could add bus ridership, study weekend nights and compute rates per resident
+for each borough.
 
 % =============================================================================
 \section*{Tools and Use of AI}
