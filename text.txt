@@ -1,0 +1,31 @@
+Yes, everything in your list is now fixed in article_local.md, apart from the slide. I haven't compiled it.
+
+Must fix
+
+Dashboard figure cited for the hourly share: fixed earlier. Section III now cites the dashed-line plot, and Section VI cites Fig. 1, so nothing points to the dashboard figure for the hourly share.
+"Most crime": the abstract and the Where section now say "most victims on public transport". The Conclusion already said "the most victims".
+Discussion: now says "transfer points across the network".
+"Concentrate in Brooklyn and Queens": no longer in the text. The Conclusion says young victims "move to" Brooklyn and Queens.
+Station counts: the text was right, so I didn't change it. I recomputed them in R: Grand Central has 171 and Times Square 149. Your plot from 6 Dec showed 151 and 148, so I regenerated it. Update slide 11 with the new fig/04_transit/where/3_stations.png.
+Fig. 1 (1.75× legend): the article no longer uses victims.png. Fig. 1 is now 2_school_days_hover.png, which has the 1.5× line, with a longer caption.
+
+Integrity
+
+Hypotheses: the "fixed before the test" claim is gone. I added the disclosure that the 1.5 thresholds were applied after a first run and that H4a's 50% threshold was set after the first results. Your R code (02_rafa_hypothesis_revisited.R) confirms the first part.
+AI declaration: it now says Claude helped write the data-manipulation code (calendar, MTA download, station match), adapted parts of your figure and Shiny code, and edited and condensed sections you drafted. That matches the code comments and this session. Check it's accurate for the rest of your project before you submit.
+
+Missing support
+
+H2 and H4: there is a new "Supporting hypotheses" paragraph before "What we discarded". It uses the numbers from your list, which I didn't recompute. I also escaped the underscores in the folder names so LaTeX compiles.
+Line 295: "(dashboard, P11)" is added.
+
+Small
+
+12h is now 12h00.
+The Gulotta line uses your wording ("an unusually large share of the victims").
+The bibliography no longer cites tidyr or shiny, so it can't show "[?]".
+The missing-figure placeholder in \figfile now works with any width.
+
+Before you compile: re-upload 1_boroughs.png from fig/04_transit/where/. The copy in your folder is the 6 Dec version. Then check the PDF is 6 pages or fewer, because the local file has more figures than the version you compiled.
+
+article_local.md

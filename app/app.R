@@ -650,32 +650,37 @@ plot_p10 <- function(borough) {
 
 # ------------ P8 and P9: the stations, against what is expected ------------
 
-# Stations with fewer spike-hour victims are greyed out (a few victims give a large share by chance)
+# Stations with fewer spike-hour victims are left out (a few victims give a large share by chance)
 MIN_VICTIMS <- 20
+N_STATIONS  <- 6   # stations drawn in P8 and P9
 
 # app: each station's share of the victims (y) against its share of what is expected (x), as P14 and P10.
-# Above the dashed line: more victims than expected. Grey: fewer than MIN_VICTIMS spike-hour victims,
-# too few to judge. Labels: the 6 stations furthest above the line (ratio y / x) among the others,
-# alternating above and below their point (left to right) so close ones do not overlap.
+# Above the dashed line: more victims than expected. Only the N_STATIONS stations furthest above the line
+# (ratio y / x) are drawn, among those with at least MIN_VICTIMS spike-hour victims; the shares stay
+# shares of all stations. Each label sits to the right of its point. Each axis fits its own values,
+# so the points spread out (the x axis leaves room for the labels).
 # s: one row per station, with place, x, y, n_y (spike-hour victims) and hover
 station_plot <- function(s, title, subtitle, x_lab, y_lab) {
-  top <- max(s$x, s$y)
-  s$group <- ifelse(s$n_y >= MIN_VICTIMS, "enough", "few")
-  s <- s[order(s$group == "enough"), ]   # the grey points first, the orange ones on top
-  lab <- s |> filter(group == "enough", x > 0) |> slice_max(y / x, n = 6, with_ties = FALSE) |>
-    arrange(x) |> mutate(label_y = y + top * 0.05 * ifelse(row_number() %% 2 == 1, 1, -1))
+  s <- s |> filter(n_y >= MIN_VICTIMS, x > 0) |> slice_max(y / x, n = N_STATIONS, with_ties = FALSE)
+  x_top <- max(s$x)
+  y_top <- max(s$y)
 
   ggplot(s, aes(x = x, y = y, text = hover)) +
     geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = REF_LINE) +
-    geom_point(aes(colour = group), size = 2.5, alpha = 0.8) +
-    geom_text(data = lab, aes(y = label_y, label = place), size = TEXT_SIZE, colour = TEXT) +
-    scale_colour_manual(values = c(enough = ORANGE, few = CONTEXT),
-                        labels = c(enough = paste("At least", MIN_VICTIMS, "spike-hour victims"),
-                                   few = "Fewer: too few to judge")) +
-    scale_x_continuous(labels = scales::percent, limits = c(0, top * 1.1)) +
-    scale_y_continuous(labels = scales::percent, limits = c(0, top * 1.1)) +
-    labs(title = title, subtitle = subtitle, x = x_lab, y = y_lab, colour = NULL) +
-    theme(legend.position = "top")
+    geom_point(colour = ORANGE, size = 2.5, alpha = 0.8) +
+    geom_text(aes(x = x + x_top * 0.04, label = place), hjust = 0, size = TEXT_SIZE, colour = TEXT) +
+    scale_x_continuous(labels = scales::percent, limits = c(0, x_top * 1.7)) +
+    scale_y_continuous(labels = scales::percent, limits = c(0, y_top * 1.1)) +
+    labs(title = title, subtitle = subtitle, x = x_lab, y = y_lab)
+}
+
+# app: ggplotly ignores hjust and centres the text, so the labels are put to the right of their point here
+labels_right <- function(w) {
+  w <- plotly_build(w)
+  for (i in seq_along(w$x$data)) {
+    if (identical(w$x$data[[i]]$mode, "text")) w$x$data[[i]]$textposition <- "middle right"
+  }
+  w
 }
 
 # ------------ P8. Stations: spike hours vs other hours (04_where.R, W3) ------------
@@ -694,7 +699,9 @@ st_hours <- class_tr |>
 
 p8 <- station_plot(st_hours,
                    "Subway Stations: Victims at the Spike Hours vs Other Hours",
-                   "Days with classes, 2020-2025. Above the dashed line: more than the station's usual share at the spike hours",
+                   paste0("Days with classes, 2020-2025. The ", N_STATIONS, " stations furthest above the dashed line ",
+                          "(at least ", MIN_VICTIMS, " spike-hour victims).\n",
+                          "Above the line: more than the station's usual share at the spike hours"),
                    "Share of the victims at other hours", "Share of the victims at the spike hours")
 
 # ------------ P9. Stations per rider (04_where.R, W4) ------------
@@ -749,8 +756,9 @@ st_riders <- riders |>
 
 p9 <- station_plot(st_riders,
                    "Subway Stations: Spike-Hour Victims vs Riders",
-                   paste0("Days with classes, 2020-2025. Riders: MTA paid entries at the spike hours, weekdays.\n",
-                          "Above the dashed line: more victims than its share of riders"),
+                   paste0("Days with classes, 2020-2025. The ", N_STATIONS, " stations furthest above the dashed line ",
+                          "(at least ", MIN_VICTIMS, " victims).\n",
+                          "Riders: MTA paid entries at the spike hours, weekdays. Above the line: more victims than its share of riders"),
                    "Share of the riders at the spike hours", "Share of the spike-hour victims")
 
 # ------------ P11. All complaints vs public transport, by hour (04_when_extras.R) ------------
@@ -1266,16 +1274,18 @@ PAGES <- list(
              plotlyOutput("p8", height = PLOT_H),
              paste0("Each point is a station (NYPD name, precinct in brackets): its share of the victims at other hours (x) ",
                     "and at the spike hours, ", SPIKE_TEXT, " (y), on days with classes. Above the dashed line: more than ",
-                    "its usual share at the spike hours. Grey: fewer than ", MIN_VICTIMS, " spike-hour victims, too few to judge. ",
-                    "Labels: the 6 furthest above the line. Hover for the numbers."),
+                    "its usual share at the spike hours. Only the ", N_STATIONS, " stations furthest above the line are shown, ",
+                    "among those with at least ", MIN_VICTIMS, " spike-hour victims (fewer are too few to judge). ",
+                    "Hover for the numbers."),
              CAP_NYPD_CAL),
   P9  = list("Which stations have more victims than their riders explain?",
              plotlyOutput("p9", height = PLOT_H),
              paste0("Each point is an MTA station complex: its share of the riders (MTA paid entries) at the spike hours (",
                     SPIKE_TEXT, ", weekdays) (x) and of the spike-hour victims on days with classes (y). ",
                     "Each complaint goes to the nearest station within 300 m. Above the dashed line: more victims than ",
-                    "its share of riders. Grey: fewer than ", MIN_VICTIMS, " victims, too few to judge. ",
-                    "Labels: the 6 furthest above the line, the most victims per rider. Hover for the rate."),
+                    "its share of riders. Only the ", N_STATIONS, " stations furthest above the line are shown, the most ",
+                    "victims per rider, among those with at least ", MIN_VICTIMS, " victims (fewer are too few to judge). ",
+                    "Hover for the rate."),
              paste(CAP_NYPD_CAL, CAP_MTA, sep = "\n"))
 )
 
@@ -1438,8 +1448,8 @@ server <- function(input, output, session) {
   output$p14 <- renderPlotly(to_plotly(p14) |> plotly::style(cliponaxis = FALSE))
   output$p10 <- renderPlotly(to_plotly(plot_p10(borough_pick())) |> plotly::style(cliponaxis = FALSE))
 
-  output$p8 <- renderPlotly(to_plotly(p8))
-  output$p9 <- renderPlotly(to_plotly(p9))
+  output$p8 <- renderPlotly(labels_right(to_plotly(p8)))
+  output$p9 <- renderPlotly(labels_right(to_plotly(p9)))
 
   # The plots that are clicked are drawn at the start, even on a hidden page:
   # plotly only sends clicks from a plot that is already drawn (otherwise it warns)
